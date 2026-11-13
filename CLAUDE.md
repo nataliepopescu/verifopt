@@ -349,6 +349,32 @@ pointing at the `rust-mono-rewrite` toolchain.
   `Counter` reached it - the direct call corrupted the Counter; now
   {String, io Adapter, Counter}. Versions and what each cost: §4 "Escaping
   arguments on ripgrep and imix".
+- **Root: std's runtime entry, not `main`** (Nov 13). With build-std, the
+  analysis starts at `lang_start::<T>` (the `start` lang item, for `fn
+  main() -> T`; `rewrite.rs` builds the instance, `InterpPass::run` seeds its
+  `main: fn() -> T` parameter with the program's `main` and argc / argv /
+  sigpipe with any values), so the runtime's setup and its cleanup after
+  `main` are interpreted too. Starting at `main` missed `rt::cleanup`'s
+  closure at std's `Once::call` dispatch (`futex.rs:178`): Morphic
+  `bench_primes_iter` at K=4 had FSA {stdin init, stdout init} there, the
+  unguarded 2-way compare called the stdout initializer on the cleanup
+  closure at exit -> segfault (twovariant / visitor only passed because
+  their `main` calls `process::exit` on bad arguments, which runs
+  `rt::cleanup` from inside `main`). Two models were needed to get from
+  `lang_start` to `main`: `intrinsics::catch_unwind(try_fn, data,
+  catch_fn)` is a call of `try_fn(data)` (`dispatch_call`; the panic path
+  `catch_fn` isn't interpreted, recorded under "intrinsic"), and
+  `<F as Fn*>::call*(f, (a, ..))` with `F` a fn item / fn pointer - a shim
+  with no MIR (FnPtrShim), answered from its signature before - calls `f`'s
+  value with the untupled arguments (`fn_value_shim_call`;
+  `__rust_begin_short_backtrace(main)`'s `f()`). Falls back to `main`
+  without std's MIR (no build-std: `lang_start` is generic and has MIR, but
+  the callees it needs, e.g. `lang_start_internal`, don't - so the fixtures
+  keep the old root), for `#![no_main]` crates (tock) and with
+  `--entry-func`; `VERIFOPT_ENTRY_MAIN=1` forces `main`. Results analyzed
+  before this (ripgrep, imix, the Nov 13 bench matrix) used the `main` root
+  and can have the same miss at any runtime-shared std site rewritten with
+  K>1.
 - **Errors**: call error paths truncate both stacks to their pre-call length
   (`unwind_stacks_to`); nested re-interpretation deeper than `MAX_DEPTH`
   (50) answers the call from its signature ("recursion depth limit").
@@ -1236,17 +1262,13 @@ Gotchas hit doing it:
   Open: make it the default (and drop the flag), check tock / ripgrep with
   it, and use it for PointersExact (§8 step 4 needs exactly these unique
   vtables).
-- **`Once::call` and std's exit path (open question, Nov 12).** At the
-  `&mut dyn FnMut` dispatch in std's `Once::call` (`futex.rs:178`), FSA has
-  `call_once_force`'s closure for `OnceLock<stdout>::get_or_init<
-  stdout::{closure}>` and `call_once`'s closure for `rt::cleanup`, but not
-  the `call_once_force` closure for `get_or_init<io::stdio::cleanup::
-  {closure}>` (`rt::cleanup` -> `io::cleanup` -> `STDOUT.get_or_init`).
-  The exit segfault it seemed to explain was the duplicate-copies bug above
-  (canonical builds exit cleanly). Still to check: whether that closure
-  ever runs (STDOUT already initialized?) or is a real missed target - a
-  guess is `Once::call` re-entered through the closure and cut as
-  recursion.
+- **`Once::call` and std's exit path - answered Nov 13.** The analysis
+  started at `main` and never saw what std's runtime does after it
+  (`rt::cleanup`): a real missed target, now fixed by rooting the analysis
+  at `lang_start` (§3 "Root: std's runtime entry"). Still unchecked: the
+  `call_once_force` closure for `get_or_init<io::stdio::cleanup::{closure}>`
+  (`rt::cleanup` -> `io::cleanup` -> `STDOUT.get_or_init`, only runs when
+  STDOUT was never initialized) - look at the new root's set for it.
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

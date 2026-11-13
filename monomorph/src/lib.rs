@@ -46,6 +46,11 @@ pub fn start_verifopt(
     compiled: Vec<Instance>,
     cha_only: bool,
     assoc_ok: &dyn Fn(&rustc_public::ty::Ty, &rustc_public::ty::Ty) -> bool,
+    // std's runtime entry (`lang_start::<T>`) and the program's `main`, when
+    // the crate has a `main` and links std (rewrite.rs): the analysis starts
+    // there instead of at `main`, so the runtime's setup and cleanup around
+    // `main` are analyzed too. `--entry-func` still starts where it says.
+    runtime_entry: Option<(Instance, rustc_public::ty::FnDef)>,
 ) -> (
     HashMap<(DefId, usize, GenericArgs), (Span, Vec<(DefId, Option<GenericArgs>)>)>,
     HashMap<(DefId, usize, GenericArgs), TagPlan>,
@@ -86,6 +91,7 @@ pub fn start_verifopt(
     // (note: `options` used to be named `_options` here). Resolve those
     // explicitly first, and only fall back to `rustc_public::entry_fn()`
     // when neither was supplied.
+    let mut runtime_main = None;
     let entry_instance = if let Some(def_id) = options.entry_def_id {
         // `rustc_public::DefId` carries crate context beyond a bare index,
         // so it can't be reconstructed from just the `u32` a user would
@@ -142,6 +148,9 @@ pub fn start_verifopt(
                 options.entry_func
             ),
         }
+    } else if let Some((lang_start, main)) = runtime_entry {
+        runtime_main = Some(main);
+        lang_start
     } else {
         let entry_fn_opt = rustc_public::entry_fn();
         if entry_fn_opt.is_none() {
@@ -187,7 +196,7 @@ pub fn start_verifopt(
     // did reach may be missing targets it never got to). So no site's FSA
     // result is trusted - every reached site falls back to its CHA set (a
     // sound bound), exactly as for a site depending on an incomplete scope.
-    let aborted = interp.run(&mut ctxt, entry_instance).err();
+    let aborted = interp.run(&mut ctxt, entry_instance, runtime_main).err();
     if let Some(e) = &aborted {
         eprintln!(
             "warning: verifopt: the analysis stopped early ({e}); only the dispatch sites it \

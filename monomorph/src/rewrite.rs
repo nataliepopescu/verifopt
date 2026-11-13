@@ -236,7 +236,53 @@ impl Callbacks for FsaCallbacks {
                     }))
                     .unwrap_or(true)
                 };
-                start_verifopt(self.options.clone(), compiled, cha_only, &assoc_ok)
+                // The analysis's root: std's runtime entry `lang_start::<T>`
+                // (the `start` lang item) for `fn main() -> T`, which runs the
+                // runtime's setup, `main` and its cleanup - not `main` alone,
+                // which missed what the runtime does around it (rt::cleanup's
+                // `Once::call` closure: an unguarded K>1 rewrite of that site
+                // called the wrong closure at exit). None for `#![no_main]`
+                // crates, without std or without std's MIR; VERIFOPT_ENTRY_MAIN=1 starts at `main`
+                // as before.
+                let runtime_entry = (|| {
+                    if std::env::var_os("VERIFOPT_ENTRY_MAIN").is_some() {
+                        return None;
+                    }
+                    let (main_def, _) = tcx.entry_fn(())?;
+                    let start = tcx.lang_items().start_fn()?;
+                    let ret = tcx.instantiate_bound_regions_with_erased(
+                        tcx.fn_sig(main_def).instantiate_identity().output(),
+                    );
+                    let inst = rustc_middle::ty::Instance::try_resolve(
+                        tcx,
+                        rustc_middle::ty::TypingEnv::fully_monomorphized(),
+                        start,
+                        tcx.mk_args(&[ret.into()]),
+                    )
+                    .ok()??;
+                    // Without std's MIR (a prebuilt std, no build-std) the
+                    // runtime can't be interpreted - lang_start itself is
+                    // generic and has MIR, but lang_start_internal, which it
+                    // calls, doesn't: start at main.
+                    let start_mir = tcx.instance_mir(inst.def);
+                    let callees_have_mir = start_mir.basic_blocks.iter().all(|block| match &block.terminator().kind {
+                        rustc_middle::mir::TerminatorKind::Call { func, .. } => {
+                            func.const_fn_def().is_none_or(|(def, _)| tcx.is_mir_available(def))
+                        }
+                        _ => true,
+                    });
+                    let inst = rustc_internal::stable(inst);
+                    if !inst.has_body() || !callees_have_mir {
+                        return None;
+                    }
+                    Some((
+                        inst,
+                        rustc_public::ty::FnDef(
+                            rustc_public::CrateDef::def_id(&rustc_internal::stable(rustc_middle::ty::Instance::mono(tcx, main_def)).def),
+                        ),
+                    ))
+                })();
+                start_verifopt(self.options.clone(), compiled, cha_only, &assoc_ok, runtime_entry)
             })) else {
                 debug!(
                     "[verifopt debug] start_verifopt itself panicked - no store written this run"

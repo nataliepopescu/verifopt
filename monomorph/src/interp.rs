@@ -677,10 +677,17 @@ impl<'a> InterpPass<'a> {
         popped
     }
 
+    /// Interprets `start_instance` from its first block. With `runtime_main`,
+    /// the start instance is std's runtime entry (`lang_start::<T>`, the
+    /// `start` lang item): its `main: fn() -> T` parameter holds the
+    /// program's `main` and argc / argv / sigpipe any values, so the runtime's
+    /// setup and cleanup around `main` are interpreted too (`rt::cleanup`'s
+    /// `Once::call` closure was a dispatch target nothing else showed).
     pub fn run(
         &self,
         ctxt: &mut Context,
         start_instance: Instance,
+        runtime_main: Option<FnDef>,
     ) -> Result<Option<Constraints>, Error> {
         *self.main_ctxt_ptr.borrow_mut() = Some(ctxt as *const Context as usize);
 
@@ -691,7 +698,24 @@ impl<'a> InterpPass<'a> {
             .borrow_mut()
             .push((start_scope.clone(), ArgSet::new(&[])));
 
-        let entry_fn_cstore = ConstraintStore::new();
+        let mut entry_fn_cstore = ConstraintStore::new();
+        if let Some(main) = runtime_main {
+            let body = self.get_body(&start_scope);
+            for (i, decl) in body.arg_locals().iter().enumerate() {
+                let value = if i == 0 {
+                    Constraints::from(Constraint::new(
+                        None,
+                        Some(RunningConstraint::FnDef(main, GenericArgs(vec![]))),
+                    ))
+                } else {
+                    self.any_value(&decl.ty)
+                };
+                entry_fn_cstore.cmap.insert(
+                    MapKey::Var(Place { local: i + 1, projection: vec![] }),
+                    Box::new(MapValue::Constraints(value)),
+                );
+            }
+        }
         ctxt.set_cstore_scope(&start_scope, entry_fn_cstore, None);
 
         let result = self.visit_body(
@@ -2701,6 +2725,67 @@ impl<'a> InterpPass<'a> {
         )
     }
 
+    /// `<F as Fn*>::call*(f, (a, ..))` with `F` a fn item or fn pointer type
+    /// resolves to a shim rustc_public has no MIR for (FnPtrShim), so it used
+    /// to be answered from its signature. The shim calls `f(a, ..)`: call
+    /// `f`'s value with the untupled arguments. std's runtime reaches `main`
+    /// this way (`__rust_begin_short_backtrace(main)` calls `f()`). `None`:
+    /// not such a call (or the arguments can't be untupled).
+    fn fn_value_shim_call(
+        &self,
+        term_span: &Span,
+        ctxt: &mut Context,
+        call_stack: &mut Vec<VOID>,
+        cur_scope: &VOID,
+        local_decls: &[LocalDecl],
+        bb: usize,
+        fndef: &FnDef,
+        genargs: &GenericArgs,
+        args: &Vec<Operand>,
+        instance: &Instance,
+    ) -> Option<Result<Option<Constraints>, Error>> {
+        if instance.has_body() || args.len() != 2 {
+            return None;
+        }
+        let name = fndef.name();
+        if !["FnOnce::call_once", "FnMut::call_mut", "Fn::call"].iter().any(|m| name.ends_with(m)) {
+            return None;
+        }
+        let Some(GenericArgKind::Type(self_ty)) = genargs.0.first() else { return None };
+        if !matches!(self_ty.kind(), TyKind::RigidTy(RigidTy::FnPtr(_) | RigidTy::FnDef(..))) {
+            return None;
+        }
+        let TyKind::RigidTy(RigidTy::Tuple(tys)) = args[1].ty(local_decls).ok()?.kind() else { return None };
+        let untupled: Vec<Operand> = match &args[1] {
+            Operand::Copy(place) | Operand::Move(place) => tys
+                .iter()
+                .enumerate()
+                .map(|(i, t)| {
+                    let mut p = place.clone();
+                    p.projection.push(ProjectionElem::Field(i, *t));
+                    Operand::Copy(p)
+                })
+                .collect(),
+            Operand::Constant(_) if tys.is_empty() => Vec::new(),
+            _ => return None,
+        };
+        let callee = self.get_operand_constraints(ctxt, cur_scope, local_decls, &args[0], false)?;
+        if callee.inner.iter().all(|c| c.cfc.is_none()) {
+            return None;
+        }
+        let mut ret = Constraints::new();
+        for c in callee.inner.iter() {
+            if let Some(cf) = &c.cfc {
+                match self.interp_constraint_as_fn(term_span, ctxt, call_stack, cur_scope, local_decls, bb, cf, &untupled) {
+                    Ok(Some(r)) => ret.append(r),
+                    Ok(None) => {}
+                    Err(e) => return Some(Err(e)),
+                }
+            }
+        }
+        Some(Ok(Some(ret)))
+    }
+
     fn dispatch_call(
         &self,
         term_span: &Span,
@@ -2716,6 +2801,11 @@ impl<'a> InterpPass<'a> {
         instance: Instance,
         new_cs: Vec<Constraints>,
     ) -> Result<Option<Constraints>, Error> {
+        if let Some(r) = self.fn_value_shim_call(
+            term_span, ctxt, call_stack, cur_scope, local_decls, bb, &fndef, genargs, args, &instance,
+        ) {
+            return r;
+        }
         match instance.kind {
             InstanceKind::Item | InstanceKind::Shim => {
                 let _timing_guard = self.timing_span(TimingCat::TermInterpStaticCall, cur_scope);
@@ -2758,6 +2848,28 @@ impl<'a> InterpPass<'a> {
                 );
                 drop(_timing_guard);
                 r
+            }
+            // `catch_unwind(try_fn, data, catch_fn)` calls `try_fn(data)`
+            // (std's `panicking::catch_unwind`: the closure is in `data`;
+            // `lang_start_internal` reaches `main` this way). `catch_fn`
+            // only runs on a panic and stores the payload; it isn't
+            // interpreted (recorded as an assumption).
+            InstanceKind::Intrinsic if fndef.name().ends_with("::catch_unwind") && args.len() == 3 => {
+                crate::assumptions::record(
+                    crate::assumptions::Reason::Intrinsic,
+                    "catch_unwind: the panic path (catch_fn) not interpreted".to_string(),
+                    Vec::new,
+                );
+                let callee = self.get_operand_constraints(ctxt, cur_scope, local_decls, &args[0], false);
+                let try_args = vec![args[1].clone()];
+                for constraint in callee.iter().flat_map(|c| c.inner.iter()) {
+                    if let Some(cf) = &constraint.cfc {
+                        self.interp_constraint_as_fn(
+                            term_span, ctxt, call_stack, cur_scope, local_decls, bb, cf, &try_args,
+                        )?;
+                    }
+                }
+                self.retty_fallback_from_poly(fndef.fn_sig())
             }
             InstanceKind::Intrinsic => {
                 crate::assumptions::record_call(crate::assumptions::Reason::Intrinsic, &fndef);

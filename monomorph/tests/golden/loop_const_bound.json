@@ -1,0 +1,18 @@
+{
+  "maybe_count": 0,
+  "not_count": 1,
+  "sites": [
+    {
+      "span": "src/main.rs:32:16: 32:32",
+      "is_maybe_example": false,
+      "cha": [
+        "<loop_const_bound::Cat as loop_const_bound::Animal>::speak",
+        "<loop_const_bound::Dog as loop_const_bound::Animal>::speak"
+      ],
+      "fsa": [
+        "<loop_const_bound::Cat as loop_const_bound::Animal>::speak",
+        "<loop_const_bound::Dog as loop_const_bound::Animal>::speak"
+      ]
+    }
+  ]
+}

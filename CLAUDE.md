@@ -155,6 +155,9 @@ VERIFOPT_LOG=monomorph=warn RUSTC_LOG=rustc_codegen_ssa::mir::verifopt_rewrite=d
     extra]` counts dropped entries (`dropped_temporaries=`).
   - `VERIFOPT_TRACE_SCOPE=<name part>` also logs, per switch in a matching
     scope, the discriminant's value and branch counts.
+  - `VERIFOPT_LOOP_PASSES=N` (default 10): walks of a looping body before
+    widening (§3 "Loops"); 1 = the old single walk. `VERIFOPT_LOOP_PRUNE=
+    log|keep` reports / skips switch prunes inside cycles.
   - `VERIFOPT_TRACE_ESCAPE=1`: each escape into uninterpreted code (the
     objects recorded) and, per site, the targets escaped objects add (§3
     "Escaping arguments").
@@ -375,6 +378,32 @@ pointing at the `rust-mono-rewrite` toolchain.
   before this (ripgrep, imix, the Nov 13 bench matrix) used the `main` root
   and can have the same miss at any runtime-shared std site rewritten with
   K>1.
+- **Loops: fixpoint, then widening** (Nov 14). A body with a cycle is
+  walked again from the start (pruned edges cleared, the Return block held
+  back until the last walk) until a walk changes nothing it wrote: every
+  scope store or static it or its callees mutated - a thread-local record
+  per walk (`constraints::loop_writes_begin/end`, fed by `TrackedMap::mark`
+  for top-level keys; separate from `dirty`, which candidate simulations
+  use), compared by fingerprint with the previous walk. Stores only grow
+  across blocks (a block's first write to a place merges), so each walk
+  joins what the back edges carry. After `VERIFOPT_LOOP_PASSES` walks
+  (default 10; 1 = the old single walk) without a fixpoint, every local
+  whose value (or a field path of it) changed in the last walk becomes any
+  value of its type (`widen_loop_values`; its field-path entries removed)
+  and stays that until the fixpoint ends - writes to it are skipped
+  (`loop_widened_*`): merging a concrete value into a fieldless "any" ADT
+  changed it again on every walk, and `fmt::write` /
+  `sanitize_standard_fds` / `stack_overflow::init` never settled. Then
+  more walks, up to 3 more widening rounds; a loop still changing is given
+  up on (`[verifopt loop]` warning naming the changing variables,
+  assumption "loop not converged" - unsound). Inside a cycle a switch
+  prunes only on branch counts equal to the previous walk's, never in the
+  first walk (`BBDeps::loop_state`). Assumption "loop widened" lists the
+  widenings. Fixtures `loop_const_bound`, `loop_accumulate`,
+  `loop_fill_array`, `loop_nested`, `loop_dyn_receiver`,
+  `loop_while_let` ({Cat, Dog} each; with `VERIFOPT_LOOP_PASSES=1` 4 of them
+  fail, `loop_accumulate` missing the Dog it calls); the rest of the suite
+  unchanged (61 pass, same 5 red). Cost: imix / ripgrep runs pending.
 - **Errors**: call error paths truncate both stacks to their pre-call length
   (`unwind_stacks_to`); nested re-interpretation deeper than `MAX_DEPTH`
   (50) answers the call from its signature ("recursion depth limit").
@@ -1208,30 +1237,17 @@ Gotchas hit doing it:
   build, so imix is correct. Fix: tag the nested supertrait vtables where
   the parent vtable's allocation is emitted; add an upcast case with a
   second, tagged impl of the supertrait to the `vtelim_test` check.
-- **Loops are walked once (open, unsound; pinned Nov 11 - fix soon).**
-  `visit_body` pops each block of the RPO ordering once, so a loop
-  contributes only its first iteration's values, and a switch inside it is
-  decided on them (`prune`). Repro (job tmp `constloop/`): `for i in 0..2 {
-  sum += make(i).speak() }` - FSA {Cat}, unguarded `single`, the binary
-  prints 2 instead of 3. Also why a function filling a constant-length array
-  (`for i in 0..LEN`) "never returns": `0 < LEN` prunes the exit. Diagnostic
-  (uncommitted, `src/interp.rs` / `src/wto.rs`, installed in `/tmp/vo_lp`):
-  `VERIFOPT_LOOP_PASSES=N` re-walks a body with a cycle (pruned edges
-  cleared, Return block held back to the last walk) while its scope store
-  changes, up to N walks, logging `[verifopt loop rewalk]`;
-  `VERIFOPT_LOOP_PRUNE=log|keep` reports / skips switch prunes inside
-  cycles (`keep` alone doesn't fix the repro). imix with N=4 (`loop4_target`,
-  1,345 s, vs `esc5`): 227 functions change on a re-walk (mostly
-  `core::fmt`; tock: `compute_udp_checksum`, `NineDof::call_driver`,
-  `ieee802154::Header::encode`), 80 still changing after 4 walks; only 2 of
-  721 sites gain targets (`DebugList::entry` / `DebugTuple::field` closures,
-  ~1,970 targets, skipped either way) - edits identical (job tmp
-  `minsize/loop4_sitediff.txt`, `sitediff.py`). ripgrep not checked. Fix:
-  iterate loop bodies to a fixpoint with widening at loop heads (a
-  loop-carried value still changing after a walk or two becomes "any
-  value"), then add `constloop` as a fixture. The bench harnesses
-  (`benching_examples/*/src/bench.rs`) work around it: their object arrays
-  are filled over `black_box(0)..black_box(LEN)`.
+- **Loops are walked once - fixed Nov 14** (§3 "Loops: fixpoint, then
+  widening"). Was: `visit_body` popped each block of the RPO ordering once,
+  so a loop contributed only its first iteration's values and a switch in
+  it was decided on them - `for i in 0..2 { sum += make(i).speak() }` got
+  FSA {Cat} and an unguarded `single` printed 2 instead of 3; a function
+  filling a constant-length array (`for i in 0..LEN`) "never returned"
+  (`0 < LEN` pruned the exit). Nov 11 diagnostic on imix (N=4,
+  `loop4_target`, 1,345 s): 227 functions changed on a re-walk, 80 still
+  changing after 4 walks; 2 of 721 sites gained targets, edits identical.
+  The bench harnesses still fill their arrays over
+  `black_box(0)..black_box(LEN)` (no longer needed).
 - **Duplicate copies of rewrite targets: unguarded `pointers` calls the
   wrong function (fixed only behind `--canonical`; found Nov 12).** A
   `pointers` rewrite compares the vtable slot with a target's function

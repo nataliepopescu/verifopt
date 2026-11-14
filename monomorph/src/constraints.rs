@@ -4,7 +4,7 @@ use crate::rustc_public::CrateDef;
 use rustc_public::mir::mono::Instance;
 
 use rustc_public::DefId;
-use rustc_public::mir::{Body, LocalDecl, Mutability, Operand, Place, ProjectionElem};
+use rustc_public::mir::{Body, Local, LocalDecl, Mutability, Operand, Place, ProjectionElem};
 use rustc_public::ty::{
     AdtDef, Binder, ClosureDef, ExistentialPredicate, FnDef, GenericArgs, Span, TraitDef,
     VariantIdx,
@@ -2001,10 +2001,89 @@ impl PartialEq for TrackedMap {
     }
 }
 
+thread_local! {
+    /// One set per loop fixpoint in progress (InterpPass::visit_body): the
+    /// top-level keys - scope stores and statics - mutated during its current
+    /// walk. Kept apart from `dirty`, which candidate simulations use and
+    /// which only ever grows.
+    static LOOP_WRITES: RefCell<Vec<HashSet<MapKey>>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// One set per loop fixpoint in progress: the variables (scope, local)
+    /// widened to any value of their type (InterpPass::widen_loop_values).
+    /// Writes to them are skipped until that fixpoint ends: "any value of
+    /// the type" already covers whatever is written, and merging a concrete
+    /// value into it would change it again on every walk (a fieldless ADT
+    /// doesn't absorb the fields merged into it), so the loop never settled.
+    static LOOP_WIDENED: RefCell<Vec<HashSet<(BaseScopeId, Local)>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A loop fixpoint begins: a new set of widened variables.
+pub fn loop_widened_begin() {
+    LOOP_WIDENED.with(|w| w.borrow_mut().push(HashSet::new()));
+}
+
+/// The loop fixpoint ends: its widened variables take writes again.
+pub fn loop_widened_end() {
+    LOOP_WIDENED.with(|w| {
+        w.borrow_mut().pop();
+    });
+}
+
+/// `local` of `scope` was widened by the innermost loop fixpoint.
+pub fn loop_widened_insert(scope: BaseScopeId, local: Local) {
+    LOOP_WIDENED.with(|w| {
+        if let Some(top) = w.borrow_mut().last_mut() {
+            top.insert((scope, local));
+        }
+    });
+}
+
+/// A write to `key` in `scope` goes to a variable (or a field of one) a
+/// loop fixpoint in progress has widened: skip it.
+fn loop_widened_write(scope: &VOID, key: &MapKey) -> bool {
+    let MapKey::Var(place) = key else { return false };
+    LOOP_WIDENED.with(|w| {
+        let w = w.borrow();
+        if w.iter().all(|s| s.is_empty()) {
+            return false;
+        }
+        let k = (base_scope_id(scope), place.local);
+        w.iter().any(|s| s.contains(&k))
+    })
+}
+
+/// Starts recording the scope keys mutated until the matching
+/// `loop_writes_end` (one walk of a loop fixpoint).
+pub fn loop_writes_begin() {
+    LOOP_WRITES.with(|w| w.borrow_mut().push(HashSet::new()));
+}
+
+/// The scope keys mutated since the matching `loop_writes_begin`; an
+/// enclosing fixpoint's walk sees them too.
+pub fn loop_writes_end() -> HashSet<MapKey> {
+    LOOP_WRITES.with(|w| {
+        let mut w = w.borrow_mut();
+        let keys = w.pop().unwrap_or_default();
+        if let Some(outer) = w.last_mut() {
+            outer.extend(keys.iter().cloned());
+        }
+        keys
+    })
+}
+
 impl TrackedMap {
     fn mark(&mut self, key: &MapKey) {
         if let Some(dirty) = &mut self.dirty {
             dirty.insert(key.clone());
+        }
+        if matches!(key, MapKey::ScopeId(_) | MapKey::Static(_)) {
+            LOOP_WRITES.with(|w| {
+                if let Some(top) = w.borrow_mut().last_mut() {
+                    top.insert(key.clone());
+                }
+            });
         }
     }
 
@@ -2458,6 +2537,9 @@ impl ConstraintStore {
         value: Box<MapValue>,
         timing: Option<&InterpPass>,
     ) {
+        if loop_widened_write(scope, &key) {
+            return;
+        }
         let (key, value) = self.field_write(scope, &key, &value).unwrap_or((key, value));
         let _get_guard = timing.map(|p| p.timing_span(TimingCat::ScopedUpdateGetScope, scope));
         let mapres = self.cmap.get(&MapKey::ScopeId(base_scope_id(scope)));
@@ -2554,6 +2636,10 @@ impl ConstraintStore {
     }
 
     fn replace_targets(&mut self, targets: Vec<(VOID, MapKey)>, value: Box<MapValue>) {
+        let targets: Vec<(VOID, MapKey)> = targets.into_iter().filter(|(s, k)| !loop_widened_write(s, k)).collect();
+        if targets.is_empty() {
+            return;
+        }
         // A field-path target is a field write into its base: a merge with
         // the base's other fields' values, so through scoped_update_single.
         if targets.len() == 1
@@ -2910,7 +2996,7 @@ pub fn store_fingerprint(store: &ConstraintStore) -> u64 {
     combined
 }
 
-fn value_fingerprint(value: &MapValue) -> u64 {
+pub fn value_fingerprint(value: &MapValue) -> u64 {
     match value {
         MapValue::Constraints(cs) => cs.content_hash(),
         MapValue::Store(store, _) => store_fingerprint(store),

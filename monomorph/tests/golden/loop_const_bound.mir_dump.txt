@@ -1,0 +1,372 @@
+
+######### MIR before #########
+// crate: loop_const_bound (package loop_const_bound 0.1.0)
+// fn: main
+// instance: main
+fn main() -> () {
+    let mut _0: ();
+    let mut _1: usize;
+    let mut _2: std::option::Option<usize>;
+    let mut _4: usize;
+    let _5: &dyn Animal;
+    let _6: ();
+    let mut _7: std::fmt::Arguments<'_>;
+    let mut _8: &usize;
+    let mut _10: core::fmt::rt::Argument<'_>;
+    let _11: &[core::fmt::rt::Argument<'_>; 1];
+    scope 1 {
+        debug sum => _1;
+        scope 2 {
+            debug ((iter: std::ops::Range<usize>).0: usize) => _14;
+            debug ((iter: std::ops::Range<usize>).1: usize) => const 2_usize;
+            let _3: usize;
+            scope 3 {
+                debug i => _3;
+            }
+            scope 7 (inlined std::iter::range::<impl std::iter::Iterator for std::ops::Range<usize>>::next) {
+                scope 8 (inlined <std::ops::Range<usize> as std::iter::range::RangeIteratorImpl>::spec_next) {
+                    let mut _12: bool;
+                    let _13: usize;
+                    let mut _14: usize;
+                    scope 9 {
+                        scope 11 (inlined <usize as std::iter::Step>::forward_unchecked) {
+                            scope 12 (inlined #[track_caller] core::num::<impl usize>::unchecked_add) {
+                                scope 13 (inlined core::ub_checks::check_language_ub) {
+                                    scope 14 (inlined core::ub_checks::check_language_ub::runtime) {
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    scope 10 (inlined std::cmp::impls::<impl std::cmp::PartialOrd for usize>::lt) {
+                        let mut _15: usize;
+                    }
+                }
+            }
+        }
+        scope 4 {
+            debug ((args: (&usize,)).0: &usize) => _8;
+            let _9: [core::fmt::rt::Argument<'_>; 1];
+            scope 5 {
+                debug args => _9;
+                scope 20 (inlined std::fmt::Arguments::<'_>::new::<4, 1>) {
+                    let mut _22: std::ptr::NonNull<u8>;
+                    let mut _23: std::ptr::NonNull<core::fmt::rt::Argument<'_>>;
+                }
+            }
+            scope 15 (inlined core::fmt::rt::Argument::<'_>::new_display::<usize>) {
+                let mut _16: core::fmt::rt::ArgumentType<'_>;
+                let mut _17: std::ptr::NonNull<()>;
+                let mut _18: for<'a, 'b> unsafe fn(std::ptr::NonNull<()>, &'a mut std::fmt::Formatter<'b>) -> std::result::Result<(), std::fmt::Error>;
+                let _19: for<'a, 'b, 'c> fn(&'a usize, &'b mut std::fmt::Formatter<'c>) -> std::result::Result<(), std::fmt::Error>;
+                scope 16 {
+                }
+                scope 17 (inlined std::ptr::NonNull::<usize>::from_ref) {
+                    let mut _20: *const usize;
+                }
+                scope 18 (inlined std::ptr::NonNull::<usize>::cast::<()>) {
+                    let mut _21: *const ();
+                    scope 19 (inlined std::ptr::NonNull::<usize>::as_ptr) {
+                    }
+                }
+            }
+        }
+        scope 6 (inlined <std::ops::Range<usize> as std::iter::IntoIterator>::into_iter) {
+        }
+    }
+
+    bb0: {
+        StorageLive(_1);
+        _1 = const 0_usize;
+        _14 = const 0_usize;
+        goto -> bb1;
+    }
+
+    bb1: {
+        StorageLive(_2);
+        StorageLive(_12);
+        StorageLive(_15);
+        _15 = copy _14;
+        _12 = Lt(move _15, const 2_usize);
+        StorageDead(_15);
+        switchInt(move _12) -> [0: bb6, otherwise: bb5];
+    }
+
+    bb2: {
+        _4 = <dyn Animal as Animal>::speak(move _5, const 0_usize) -> [return: bb3, unwind continue];
+    }
+
+    bb3: {
+        _1 = Add(copy _1, move _4);
+        StorageDead(_4);
+        StorageDead(_2);
+        goto -> bb1;
+    }
+
+    bb4: {
+        StorageDead(_7);
+        StorageDead(_9);
+        StorageDead(_1);
+        return;
+    }
+
+    bb5: {
+        _13 = copy _14;
+        _14 = AddUnchecked(copy _13, const 1_usize);
+        _2 = std::option::Option::<usize>::Some(copy _13);
+        StorageDead(_12);
+        _3 = copy ((_2 as Some).0: usize);
+        StorageLive(_4);
+        _5 = make(move _3) -> [return: bb2, unwind continue];
+    }
+
+    bb6: {
+        StorageDead(_12);
+        StorageDead(_2);
+        StorageLive(_7);
+        _8 = &_1;
+        StorageLive(_9);
+        StorageLive(_10);
+        StorageLive(_19);
+        StorageLive(_20);
+        StorageLive(_16);
+        StorageLive(_17);
+        _20 = &raw const (*_8);
+        StorageLive(_21);
+        _21 = copy _20 as *const () (PtrToPtr);
+        _17 = std::ptr::NonNull::<()> { pointer: copy _21 };
+        StorageDead(_21);
+        StorageLive(_18);
+        _19 = <usize as std::fmt::Display>::fmt as for<'a, 'b, 'c> fn(&'a usize, &'b mut std::fmt::Formatter<'c>) -> std::result::Result<(), std::fmt::Error> (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        _18 = copy _19 as for<'a, 'b> unsafe fn(std::ptr::NonNull<()>, &'a mut std::fmt::Formatter<'b>) -> std::result::Result<(), std::fmt::Error> (Transmute);
+        _16 = core::fmt::rt::ArgumentType::<'_>::Placeholder { value: move _17, formatter: copy _18, _lifetime: const std::marker::PhantomData::<&()> };
+        StorageDead(_18);
+        StorageDead(_17);
+        _10 = core::fmt::rt::Argument::<'_> { ty: move _16 };
+        StorageDead(_16);
+        StorageDead(_20);
+        StorageDead(_19);
+        _9 = [move _10];
+        StorageDead(_10);
+        _11 = &_9;
+        StorageLive(_22);
+        _22 = const b"\xc0\x01\n\x00" as std::ptr::NonNull<u8> (Transmute);
+        StorageLive(_23);
+        _23 = copy _11 as std::ptr::NonNull<core::fmt::rt::Argument<'_>> (Transmute);
+        _7 = std::fmt::Arguments::<'_> { template: move _22, args: move _23 };
+        StorageDead(_23);
+        StorageDead(_22);
+        _6 = std::io::_print(move _7) -> [return: bb4, unwind continue];
+    }
+}
+
+alloc7 (size: 4, align: 1) {
+    c0 01 0a 00                                     │ ....
+}
+######### END before #########
+
+
+######### MIR after #########
+// crate: loop_const_bound (package loop_const_bound 0.1.0)
+// fn: main
+// instance: main
+fn main() -> () {
+    let mut _0: ();
+    let mut _1: usize;
+    let mut _2: std::option::Option<usize>;
+    let mut _4: usize;
+    let _5: &dyn Animal;
+    let _6: ();
+    let mut _7: std::fmt::Arguments<'_>;
+    let mut _8: &usize;
+    let mut _10: core::fmt::rt::Argument<'_>;
+    let _11: &[core::fmt::rt::Argument<'_>; 1];
+    let mut _24: std::ptr::DynMetadata<dyn Animal>;
+    let mut _25: *const ();
+    let mut _26: *const for<'a> fn(&'a dyn Animal, usize) -> usize;
+    let mut _27: *const for<'a> fn(&'a dyn Animal, usize) -> usize;
+    let mut _28: for<'a> fn(&'a dyn Animal, usize) -> usize;
+    let mut _29: *const Cat;
+    let mut _30: &Cat;
+    let mut _31: *const Dog;
+    let mut _32: &Dog;
+    let mut _33: for<'a> fn(&'a dyn Animal, usize) -> usize;
+    let mut _34: bool;
+    scope 1 {
+        debug sum => _1;
+        scope 2 {
+            debug ((iter: std::ops::Range<usize>).0: usize) => _14;
+            debug ((iter: std::ops::Range<usize>).1: usize) => const 2_usize;
+            let _3: usize;
+            scope 3 {
+                debug i => _3;
+            }
+            scope 7 (inlined std::iter::range::<impl std::iter::Iterator for std::ops::Range<usize>>::next) {
+                scope 8 (inlined <std::ops::Range<usize> as std::iter::range::RangeIteratorImpl>::spec_next) {
+                    let mut _12: bool;
+                    let _13: usize;
+                    let mut _14: usize;
+                    scope 9 {
+                        scope 11 (inlined <usize as std::iter::Step>::forward_unchecked) {
+                            scope 12 (inlined #[track_caller] core::num::<impl usize>::unchecked_add) {
+                                scope 13 (inlined core::ub_checks::check_language_ub) {
+                                    scope 14 (inlined core::ub_checks::check_language_ub::runtime) {
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    scope 10 (inlined std::cmp::impls::<impl std::cmp::PartialOrd for usize>::lt) {
+                        let mut _15: usize;
+                    }
+                }
+            }
+        }
+        scope 4 {
+            debug ((args: (&usize,)).0: &usize) => _8;
+            let _9: [core::fmt::rt::Argument<'_>; 1];
+            scope 5 {
+                debug args => _9;
+                scope 20 (inlined std::fmt::Arguments::<'_>::new::<4, 1>) {
+                    let mut _22: std::ptr::NonNull<u8>;
+                    let mut _23: std::ptr::NonNull<core::fmt::rt::Argument<'_>>;
+                }
+            }
+            scope 15 (inlined core::fmt::rt::Argument::<'_>::new_display::<usize>) {
+                let mut _16: core::fmt::rt::ArgumentType<'_>;
+                let mut _17: std::ptr::NonNull<()>;
+                let mut _18: for<'a, 'b> unsafe fn(std::ptr::NonNull<()>, &'a mut std::fmt::Formatter<'b>) -> std::result::Result<(), std::fmt::Error>;
+                let _19: for<'a, 'b, 'c> fn(&'a usize, &'b mut std::fmt::Formatter<'c>) -> std::result::Result<(), std::fmt::Error>;
+                scope 16 {
+                }
+                scope 17 (inlined std::ptr::NonNull::<usize>::from_ref) {
+                    let mut _20: *const usize;
+                }
+                scope 18 (inlined std::ptr::NonNull::<usize>::cast::<()>) {
+                    let mut _21: *const ();
+                    scope 19 (inlined std::ptr::NonNull::<usize>::as_ptr) {
+                    }
+                }
+            }
+        }
+        scope 6 (inlined <std::ops::Range<usize> as std::iter::IntoIterator>::into_iter) {
+        }
+    }
+
+    bb0: {
+        StorageLive(_1);
+        _1 = const 0_usize;
+        _14 = const 0_usize;
+        goto -> bb1;
+    }
+
+    bb1: {
+        StorageLive(_2);
+        StorageLive(_12);
+        StorageLive(_15);
+        _15 = copy _14;
+        _12 = Lt(move _15, const 2_usize);
+        StorageDead(_15);
+        switchInt(move _12) -> [0: bb6, otherwise: bb5];
+    }
+
+    bb2: {
+        _24 = PtrMetadata(move _5);
+        _25 = move _24 as *const () (Transmute);
+        _26 = copy _25 as *const for<'a> fn(&'a dyn Animal, usize) -> usize (PtrToPtr);
+        _27 = Offset(copy _26, const 3_usize);
+        _28 = copy (*_27);
+        _33 = <Dog as Animal>::speak as for<'a> fn(&'a dyn Animal, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
+        _34 = Eq(copy _28, copy _33);
+        switchInt(copy _34) -> [1: bb10, otherwise: bb8];
+    }
+
+    bb3: {
+        _1 = Add(copy _1, move _4);
+        StorageDead(_4);
+        StorageDead(_2);
+        goto -> bb1;
+    }
+
+    bb4: {
+        StorageDead(_7);
+        StorageDead(_9);
+        StorageDead(_1);
+        return;
+    }
+
+    bb5: {
+        _13 = copy _14;
+        _14 = AddUnchecked(copy _13, const 1_usize);
+        _2 = std::option::Option::<usize>::Some(copy _13);
+        StorageDead(_12);
+        _3 = copy ((_2 as Some).0: usize);
+        StorageLive(_4);
+        _5 = make(move _3) -> [return: bb2, unwind continue];
+    }
+
+    bb6: {
+        StorageDead(_12);
+        StorageDead(_2);
+        StorageLive(_7);
+        _8 = &_1;
+        StorageLive(_9);
+        StorageLive(_10);
+        StorageLive(_19);
+        StorageLive(_20);
+        StorageLive(_16);
+        StorageLive(_17);
+        _20 = &raw const (*_8);
+        StorageLive(_21);
+        _21 = copy _20 as *const () (PtrToPtr);
+        _17 = std::ptr::NonNull::<()> { pointer: copy _21 };
+        StorageDead(_21);
+        StorageLive(_18);
+        _19 = <usize as std::fmt::Display>::fmt as for<'a, 'b, 'c> fn(&'a usize, &'b mut std::fmt::Formatter<'c>) -> std::result::Result<(), std::fmt::Error> (PointerCoercion(ReifyFnPointer(Safe), Implicit));
+        _18 = copy _19 as for<'a, 'b> unsafe fn(std::ptr::NonNull<()>, &'a mut std::fmt::Formatter<'b>) -> std::result::Result<(), std::fmt::Error> (Transmute);
+        _16 = core::fmt::rt::ArgumentType::<'_>::Placeholder { value: move _17, formatter: copy _18, _lifetime: const std::marker::PhantomData::<&()> };
+        StorageDead(_18);
+        StorageDead(_17);
+        _10 = core::fmt::rt::Argument::<'_> { ty: move _16 };
+        StorageDead(_16);
+        StorageDead(_20);
+        StorageDead(_19);
+        _9 = [move _10];
+        StorageDead(_10);
+        _11 = &_9;
+        StorageLive(_22);
+        _22 = const b"\xc0\x01\n\x00" as std::ptr::NonNull<u8> (Transmute);
+        StorageLive(_23);
+        _23 = copy _11 as std::ptr::NonNull<core::fmt::rt::Argument<'_>> (Transmute);
+        _7 = std::fmt::Arguments::<'_> { template: move _22, args: move _23 };
+        StorageDead(_23);
+        StorageDead(_22);
+        _6 = std::io::_print(move _7) -> [return: bb4, unwind continue];
+    }
+
+    bb7: {
+        goto -> bb3;
+    }
+
+    bb8: {
+        _29 = move _5 as *const Cat (PtrToPtr);
+        _30 = &(*_29);
+        _4 = <Cat as Animal>::speak(move _30, const 0_usize) -> [return: bb7, unwind continue];
+    }
+
+    bb9: {
+        goto -> bb3;
+    }
+
+    bb10: {
+        _31 = move _5 as *const Dog (PtrToPtr);
+        _32 = &(*_31);
+        _4 = <Dog as Animal>::speak(move _32, const 0_usize) -> [return: bb9, unwind continue];
+    }
+}
+
+alloc7 (size: 4, align: 1) {
+    c0 01 0a 00                                     │ ....
+}
+######### END after #########
+

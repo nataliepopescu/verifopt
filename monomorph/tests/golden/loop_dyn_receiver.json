@@ -1,0 +1,18 @@
+{
+  "maybe_count": 0,
+  "not_count": 1,
+  "sites": [
+    {
+      "span": "src/main.rs:37:16: 37:36",
+      "is_maybe_example": false,
+      "cha": [
+        "<loop_dyn_receiver::Cat as loop_dyn_receiver::Animal>::speak",
+        "<loop_dyn_receiver::Dog as loop_dyn_receiver::Animal>::speak"
+      ],
+      "fsa": [
+        "<loop_dyn_receiver::Cat as loop_dyn_receiver::Animal>::speak",
+        "<loop_dyn_receiver::Dog as loop_dyn_receiver::Animal>::speak"
+      ]
+    }
+  ]
+}

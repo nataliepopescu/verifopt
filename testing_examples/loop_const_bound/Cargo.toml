@@ -1,0 +1,7 @@
+[package]
+name = "loop_const_bound"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+votrace = { path = "../__votrace/votrace" }

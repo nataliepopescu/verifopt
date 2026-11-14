@@ -101,6 +101,14 @@ example_test!(mut_refs, "mut_refs", Passing);
 example_test!(mut_refs2, "mut_refs2", Passing);
 example_test!(simple, "simple", Passing);
 example_test!(simple_single, "simple_single", Passing);
+// Loops (Nov 14): the real target depends on a value only a later iteration
+// produces - the analysis used to walk a loop body once.
+example_test!(loop_const_bound, "loop_const_bound", Passing);
+example_test!(loop_accumulate, "loop_accumulate", Passing);
+example_test!(loop_fill_array, "loop_fill_array", Passing);
+example_test!(loop_nested, "loop_nested", Passing);
+example_test!(loop_dyn_receiver, "loop_dyn_receiver", Passing);
+example_test!(loop_while_let, "loop_while_let", Passing);
 example_test!(r#static, "static", Passing);
 // Same shape as `static`, but the selector is an `extern` static (no
 // initializer, value unknown to Rust): evaluating it used to ICE the

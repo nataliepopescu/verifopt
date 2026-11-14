@@ -198,13 +198,77 @@ fn loop_prune_mode() -> LoopPrune {
     })
 }
 
-/// VERIFOPT_LOOP_PASSES: at most this many walks of a body with a cycle
-/// (see visit_body); 1, the default, is a single walk.
+/// VERIFOPT_LOOP_PASSES: the walks of a body with a cycle before the values
+/// still changing are widened (see visit_body); default 10. 1 is the old
+/// single walk (unsound: a loop contributes one iteration).
 fn loop_passes() -> u32 {
     static N: OnceLock<u32> = OnceLock::new();
     *N.get_or_init(|| {
-        std::env::var("VERIFOPT_LOOP_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(1).max(1)
+        std::env::var("VERIFOPT_LOOP_PASSES").ok().and_then(|v| v.parse().ok()).unwrap_or(10).max(1)
     })
+}
+
+/// After the first widening, how many more times a loop that still hasn't
+/// converged is widened (each followed by up to loop_passes() more walks)
+/// before the analysis gives up on it (recorded as an assumption).
+const LOOP_WIDEN_ROUNDS: u32 = 3;
+
+/// For the "no fixpoint" warning: per changed store, the entries whose value
+/// differs from the previous walk's, with both values abbreviated.
+fn loop_changes_summary(
+    changed: &[MapKey],
+    prev_walk: &HashMap<MapKey, (u64, Box<MapValue>)>,
+    this_walk: &HashMap<MapKey, (u64, Box<MapValue>)>,
+) -> String {
+    let short = |v: Option<&Box<MapValue>>| -> String {
+        format!("{:?}", v.map(|b| &**b)).chars().take(160).collect()
+    };
+    let mut out = Vec::new();
+    for key in changed.iter().take(4) {
+        let name = match key {
+            MapKey::ScopeId(base) => base.0.name(),
+            other => format!("{other:?}"),
+        };
+        let (Some((_, new)), old) = (this_walk.get(key), prev_walk.get(key)) else { continue };
+        let (MapValue::Store(new_store, _), Some(MapValue::Store(old_store, _))) =
+            (&**new, old.map(|(_, v)| &**v))
+        else {
+            out.push(format!("{name}: (no previous store)"));
+            continue;
+        };
+        for (k, v) in new_store.cmap.iter() {
+            let o = old_store.cmap.get(k);
+            if o.map(|o| crate::constraints::value_fingerprint(o)) != Some(crate::constraints::value_fingerprint(v)) {
+                out.push(format!("{name} {k:?}: {} -> {}", short(o), short(Some(v))));
+            }
+        }
+        for k in old_store.cmap.iter().map(|(k, _)| k).filter(|k| new_store.cmap.get(k).is_none()) {
+            out.push(format!("{name} {k:?}: removed"));
+        }
+    }
+    out.into_iter().take(6).collect::<Vec<_>>().join("; ")
+}
+
+/// Ends a loop fixpoint's write recording if the walk is left early (an
+/// error unwinding visit_body), so the recorder stack stays balanced.
+struct LoopWritesGuard(bool);
+
+impl Drop for LoopWritesGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            crate::constraints::loop_writes_end();
+        }
+    }
+}
+
+/// A loop fixpoint's set of widened variables, ended when visit_body returns
+/// (see constraints::loop_widened_begin).
+struct LoopWidenedGuard;
+
+impl Drop for LoopWidenedGuard {
+    fn drop(&mut self) {
+        crate::constraints::loop_widened_end();
+    }
 }
 
 fn scope_matches_trace_filter(scope: &VOID) -> bool {
@@ -941,6 +1005,93 @@ impl<'a> InterpPass<'a> {
             .clone()
     }
 
+    /// A loop that hasn't reached a fixpoint within its walk limit (see
+    /// visit_body): every variable whose value changed in the last walk, in
+    /// the stores the walk wrote (`changed`; `prev_walk` holds them after the
+    /// walk before), becomes any value of its type. `this_walk` gets the
+    /// widened stores, so the next walk is compared with them.
+    fn widen_loop_values(
+        &self,
+        ctxt: &mut Context,
+        cur_scope: &VOID,
+        changed: &[MapKey],
+        prev_walk: &HashMap<MapKey, (u64, Box<MapValue>)>,
+        this_walk: &mut HashMap<MapKey, (u64, Box<MapValue>)>,
+    ) {
+        for key in changed {
+            let MapKey::ScopeId(base) = key else { continue };
+            let Some((_, new)) = this_walk.get(key) else { continue };
+            let MapValue::Store(new_store, _) = &**new else { continue };
+            let old_store = prev_walk.get(key).and_then(|(_, v)| match &**v {
+                MapValue::Store(store, _) => Some(store),
+                MapValue::Constraints(_) => None,
+            });
+            let scope: VOID = (base.0.clone(), base.1.clone(), base.2.clone());
+            if !scope.0.has_body() {
+                continue;
+            }
+            let body = self.get_body(&scope);
+            // Each changed variable - or the local a changed field path
+            // belongs to - becomes any value of its type, and stays that for
+            // the rest of this fixpoint (writes to it are skipped: see
+            // constraints::loop_widened_write).
+            let mut locals = std::collections::BTreeSet::new();
+            for (k, v) in new_store.cmap.iter() {
+                let MapKey::Var(place) = k else { continue };
+                let unchanged = old_store
+                    .and_then(|s| s.cmap.get(k))
+                    .is_some_and(|o| crate::constraints::value_fingerprint(o) == crate::constraints::value_fingerprint(v));
+                if !unchanged {
+                    locals.insert(place.local);
+                }
+            }
+            let mut widened = Vec::new();
+            for local in locals {
+                let Some(decl) = body.locals().get(local) else { continue };
+                widened.push((MapKey::Var(Place { local, projection: vec![] }), self.any_value(&decl.ty)));
+                crate::constraints::loop_widened_insert(base.clone(), local);
+            }
+            if widened.is_empty() {
+                continue;
+            }
+            crate::assumptions::record(
+                crate::assumptions::Reason::LoopWidened,
+                format!("{} (in {}, {} values)", scope.0.name(), cur_scope.0.name(), widened.len()),
+                Vec::new,
+            );
+            if let Some(value) = ctxt.cstore.cmap.get_mut(key)
+                && let MapValue::Store(store, _) = &mut **value
+            {
+                let widened_locals: std::collections::HashSet<_> = widened
+                    .iter()
+                    .filter_map(|(k, _)| match k {
+                        MapKey::Var(p) => Some(p.local),
+                        _ => None,
+                    })
+                    .collect();
+                // A widened local's field-path entries would still answer
+                // reads of those fields with their old values.
+                let stale: Vec<MapKey> = store
+                    .cmap
+                    .iter()
+                    .filter_map(|(k, _)| match k {
+                        MapKey::Var(p) if !p.projection.is_empty() && widened_locals.contains(&p.local) => Some(k.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                for k in stale {
+                    store.cmap.remove(&k);
+                }
+                for (k, v) in widened {
+                    store.cmap.insert(k, Box::new(MapValue::Constraints(v)));
+                }
+            }
+            if let Some(value) = ctxt.cstore.cmap.get(key) {
+                this_walk.insert(key.clone(), (crate::constraints::value_fingerprint(value), value.clone()));
+            }
+        }
+    }
+
     fn visit_body(
         &self,
         ctxt: &mut Context,
@@ -1040,12 +1191,22 @@ impl<'a> InterpPass<'a> {
             );
         }
 
-        // VERIFOPT_LOOP_PASSES=N (diagnostic): the walk visits each block
-        // once, so a loop only contributes its first iteration's values. A
-        // body with a cycle is walked again from the start (pruned edges
-        // cleared) while its scope store keeps changing, up to N walks.
-        // The Return block (last in the ordering) is held back until the
-        // last walk: visiting it finishes the frame.
+        // Loops. The walk visits each block once, so a loop body would only
+        // contribute its first iteration (and a switch in it would be decided
+        // on that iteration's values: `i < LEN` with i = 0 prunes the exit).
+        // A body with a cycle is walked again from the start - pruned edges
+        // cleared, the Return block held back until the last walk (visiting it
+        // finishes the frame) - until a walk changes nothing it wrote: every
+        // scope store or static it or its callees mutated (loop_writes_*),
+        // compared by fingerprint with the previous walk. Stores only grow
+        // across blocks (the first write in a block merges), so each walk
+        // joins the values the back edges carry. After loop_passes() walks
+        // (VERIFOPT_LOOP_PASSES, default 10) without a fixpoint, the variables
+        // whose values changed in the last walk become any value of their type
+        // (widen_loop_values) and the walks continue; after LOOP_WIDEN_ROUNDS
+        // more rounds the loop is given up on (recorded). Inside a cycle a
+        // switch only prunes on a discriminant unchanged since the previous
+        // walk (prune_switchint_targets).
         let max_walks = loop_passes();
         let mut ret_block: Option<usize> = None;
         let rewalk_from = (max_walks > 1
@@ -1060,40 +1221,76 @@ impl<'a> InterpPass<'a> {
             }
             bb_deps.ordering.clone()
         });
-        let mut walks_done = 1u32;
-        let mut changed_walks = 0u32;
-        let mut prev_fp: Option<u64> = None;
+        bb_deps.loop_state.fixpoint = rewalk_from.is_some();
+        bb_deps.loop_state.walk = 1;
+        let mut walk_limit = max_walks;
+        let mut widen_rounds = 0u32;
+        let mut loop_done = false;
+        // Per written key: its fingerprint and value after the previous walk.
+        let mut prev_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::new();
+        let mut recording = LoopWritesGuard(false);
+        let _widened_scope = rewalk_from.is_some().then(|| {
+            crate::constraints::loop_widened_begin();
+            LoopWidenedGuard
+        });
+        if rewalk_from.is_some() {
+            crate::constraints::loop_writes_begin();
+            recording.0 = true;
+        }
 
         loop {
             if bb_deps.ordering.is_empty() {
                 if let Some(start) = &rewalk_from
-                    && prev_fp != Some(u64::MAX)
+                    && !loop_done
                 {
-                    let fp = match ctxt.get_cstore_scope(cur_scope).map(|b| &**b) {
-                        Some(MapValue::Store(store, _)) => crate::constraints::store_fingerprint(store),
-                        _ => 0,
-                    };
-                    let changed = prev_fp.is_some_and(|p| p != fp);
-                    if changed {
-                        changed_walks += 1;
+                    recording.0 = false;
+                    let written = crate::constraints::loop_writes_end();
+                    let mut this_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::new();
+                    let mut changed: Vec<MapKey> = Vec::new();
+                    for key in written {
+                        let Some(value) = ctxt.cstore.cmap.get(&key) else { continue };
+                        let fp = crate::constraints::value_fingerprint(value);
+                        if prev_walk.get(&key).map(|(p, _)| *p) != Some(fp) {
+                            changed.push(key.clone());
+                        }
+                        this_walk.insert(key, (fp, value.clone()));
                     }
-                    if (prev_fp.is_none() || changed) && walks_done < max_walks {
-                        prev_fp = Some(fp);
-                        walks_done += 1;
+                    let mut again = !changed.is_empty() && bb_deps.loop_state.walk < walk_limit;
+                    if !changed.is_empty() && !again {
+                        if widen_rounds <= LOOP_WIDEN_ROUNDS {
+                            self.widen_loop_values(ctxt, cur_scope, &changed, &prev_walk, &mut this_walk);
+                            widen_rounds += 1;
+                            walk_limit = bb_deps.loop_state.walk + max_walks;
+                            again = true;
+                        } else {
+                            crate::assumptions::record(
+                                crate::assumptions::Reason::LoopNotConverged,
+                                format!("{}", cur_scope.0.name()),
+                                Vec::new,
+                            );
+                            warn!(
+                                "[verifopt loop] {:?}: no fixpoint after {} walks and {} widenings; still changing: {}",
+                                cur_scope.0.name(),
+                                bb_deps.loop_state.walk,
+                                widen_rounds,
+                                loop_changes_summary(&changed, &prev_walk, &this_walk)
+                            );
+                        }
+                    }
+                    if again {
+                        for (k, v) in this_walk {
+                            prev_walk.insert(k, v);
+                        }
+                        bb_deps.loop_state.walk += 1;
                         bb_deps.ordering = start.clone();
                         bb_deps.dead_edges.clear();
+                        crate::constraints::loop_writes_begin();
+                        recording.0 = true;
                         continue;
                     }
-                    if changed_walks > 0 {
-                        warn!(
-                            "[verifopt loop rewalk] {:?}: {walks_done} walks, store changed after {changed_walks} of the re-walks, {}",
-                            cur_scope.0.name(),
-                            if changed { "not settled" } else { "settled" }
-                        );
-                    }
-                    // Done re-walking (u64::MAX marks it); finish with the
-                    // Return block if the last walk can still reach it.
-                    prev_fp = Some(u64::MAX);
+                    // Fixpoint (or given up): finish with the Return block if
+                    // the last walk can still reach it.
+                    loop_done = true;
                     if let Some(r) = ret_block.take()
                         && bb_deps.reachable(r)
                     {
@@ -6013,6 +6210,19 @@ impl<'a> InterpPass<'a> {
         targets: &Successors,
         discr_vals: &mut [u8],
     ) {
+        // In a body walked to a loop fixpoint, a switch inside a cycle prunes
+        // only when its branch counts are what they were in the previous walk
+        // (never in the first): values still changing must not cut edges a
+        // later iteration takes (see visit_body).
+        if bb_deps.loop_state.fixpoint && bb_deps.in_cycle(bb) {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(&*discr_vals, &mut h);
+            let fp = std::hash::Hasher::finish(&h);
+            let previous = bb_deps.loop_state.switch_fps.insert(bb, fp);
+            if bb_deps.loop_state.walk <= 1 || previous != Some(fp) {
+                return;
+            }
+        }
         let prunable_indices_opt = self.get_prunable_indices(discr_vals);
 
         if let Some(prunable_indices) = prunable_indices_opt {

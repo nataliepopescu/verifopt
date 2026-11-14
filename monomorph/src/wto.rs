@@ -93,6 +93,26 @@ pub struct BBDeps {
     /// Switch edges (block, target) pruned during this walk (see prune);
     /// empty in the per-scope template.
     pub dead_edges: HashSet<(usize, usize)>,
+    /// A loop fixpoint's walk state (InterpPass::visit_body); ignored by
+    /// equality.
+    pub loop_state: LoopState,
+}
+
+/// The walk state of a body walked to a loop fixpoint: whether it is, which
+/// walk this is, and per switch inside a cycle the fingerprint of its
+/// discriminant's branch counts in the walk that last visited it (a switch
+/// in a cycle prunes only on counts unchanged since then).
+#[derive(Clone, Debug, Default)]
+pub struct LoopState {
+    pub fixpoint: bool,
+    pub walk: u32,
+    pub switch_fps: HashMap<usize, u64>,
+}
+
+impl PartialEq for LoopState {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl BBDeps {
@@ -104,6 +124,7 @@ impl BBDeps {
             visited: Vec::new(),
             has_ret: false,
             dead_edges: HashSet::default(),
+            loop_state: LoopState::default(),
         };
 
         //debug!("%%%%%");

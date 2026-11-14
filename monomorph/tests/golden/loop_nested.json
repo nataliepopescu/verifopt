@@ -1,0 +1,18 @@
+{
+  "maybe_count": 0,
+  "not_count": 1,
+  "sites": [
+    {
+      "span": "src/main.rs:37:20: 37:35",
+      "is_maybe_example": false,
+      "cha": [
+        "<loop_nested::Cat as loop_nested::Animal>::speak",
+        "<loop_nested::Dog as loop_nested::Animal>::speak"
+      ],
+      "fsa": [
+        "<loop_nested::Cat as loop_nested::Animal>::speak",
+        "<loop_nested::Dog as loop_nested::Animal>::speak"
+      ]
+    }
+  ]
+}

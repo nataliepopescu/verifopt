@@ -105,6 +105,13 @@ pub enum Reason {
     /// caller can see (write_log). Not an assumption either: the count of
     /// hits that used to skip those writes.
     MemoReplay,
+    /// A loop didn't reach a fixpoint in VERIFOPT_LOOP_PASSES walks: the
+    /// values still changing were widened to any value of their type
+    /// (InterpPass::widen_loop_values) - sound, it only loses precision.
+    LoopWidened,
+    /// A loop still changed after LOOP_WIDEN_ROUNDS widenings: its values
+    /// are those of its last walk, which may miss some (unsound).
+    LoopNotConverged,
 }
 
 impl Reason {
@@ -134,6 +141,8 @@ impl Reason {
             Reason::MegamorphicCut => "megamorphic dispatch cut (candidates not interpreted)",
             Reason::MemoHit => "memo hit",
             Reason::MemoReplay => "memo hit, writes replayed",
+            Reason::LoopWidened => "loop not converged in VERIFOPT_LOOP_PASSES walks - changed values widened to any value of their type",
+            Reason::LoopNotConverged => "loop not converged even after widening (values from its last walk used)",
         }
     }
 

@@ -1,0 +1,18 @@
+{
+  "maybe_count": 0,
+  "not_count": 1,
+  "sites": [
+    {
+      "span": "src/main.rs:34:20: 34:37",
+      "is_maybe_example": false,
+      "cha": [
+        "<loop_accumulate::Cat as loop_accumulate::Animal>::speak",
+        "<loop_accumulate::Dog as loop_accumulate::Animal>::speak"
+      ],
+      "fsa": [
+        "<loop_accumulate::Cat as loop_accumulate::Animal>::speak",
+        "<loop_accumulate::Dog as loop_accumulate::Animal>::speak"
+      ]
+    }
+  ]
+}

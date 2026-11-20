@@ -1334,6 +1334,21 @@ Gotchas hit doing it:
   recursion cuts -> escapes -> every closure); closures in heap containers
   (lost Vec elements); loops in harness code need the opaque-bounds trick.
   Clone in the job tmp (`morphic_dl/`, temporary).
+  **Status Nov 20 (paused):** all 15 ported (`benching_examples/morphic-ex`,
+  19/19 `run_tests.sh` cases; timings `results/morphic-ex/`). The analysis
+  barely reaches them. Fixed on the way: iteration count 0 (loops walked
+  once; a field read through an alias into an opaque internal gave up -
+  `64d42b0`), recursion through `dyn Fn` cut for good, NonNull flattening,
+  closure-signature filter (`a78a483`). primes_iter now builds with its
+  first rewrites but `is_prime` stays unreached: `Rc` values come in two
+  shapes - stub_wrapper_new's `Rc{0: contents}` and, where MIR inlining put
+  `Rc::new`'s body in the ports, the real `NonNull{RcInner{strong, weak,
+  value}}` - and opaque reads flatten the second into junk that makes the
+  next field read give up (any `dyn Fn`). Next: (A) one real layout -
+  Box/Rc/Arc stubs build it, pointer wrappers stop being opaque (ripgrep
+  size risk), or (B) quick experiment: build the ports with
+  `-Zinline-mir=no`. Plugin builds in `/tmp/vo_cast`; probe script job tmp
+  `cast_morphic.sh` (`BENCHES=...`), traces `mx_trace6.sh` (`TS=`, `TD=`).
 - **`InterpPass::run`'s error** is reported since `e78984c`: a warning, an
   `ANALYSIS ABORTED` assumption, and every site's CHAmax marked incomplete.
 - **Partitioning hook adds edges for sites that are never rewritten** -

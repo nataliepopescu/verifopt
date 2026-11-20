@@ -2821,88 +2821,7 @@ impl<'a> InterpPass<'a> {
                     new_scope
                 );
             }
-            let _g = self.timing_span(TimingCat::InterpFnDefCallStackChecks, cur_scope);
-            let precise_count = *self
-                .scope_summaries_count
-                .borrow()
-                .get(&base_scope_id(&new_scope))
-                .unwrap_or(&0);
-            let new_key: MemoKey = if precise_count >= 50 {
-                let widened: Vec<Constraints> = new_cs
-                    .iter()
-                    .map(crate::constraints::widen_constraints)
-                    .collect();
-                (base_scope_id(&new_scope), ArgSet::new(&widened))
-            } else {
-                (base_scope_id(&new_scope), ArgSet::new(&new_cs))
-            };
-
-            let summary = self.summaries.borrow().get(&new_key).cloned();
-            if let Some((cs, writes)) = summary {
-                if precise_count >= 50 {
-                    crate::assumptions::record(
-                        crate::assumptions::Reason::MemoWidenedReuse,
-                        new_scope.0.name(),
-                        Vec::new,
-                    );
-                }
-                if scope_matches_trace_filter(&new_scope) {
-                    debug!(
-                        "TRACE recursive_hit MEMOIZED HIT for {:?}: new_scope={:?} cached={:?}",
-                        new_scope.0.name(),
-                        new_scope,
-                        cs
-                    );
-                }
-                record_memo_hit(&new_scope, precise_count >= 50, &writes);
-                self.replay_writes(ctxt, cur_scope, args, &writes);
-                return Ok(Some(cs));
-            }
-
-            crate::assumptions::record_call(crate::assumptions::Reason::RecursionCut, &fndef);
-            // The cut call isn't interpreted with these arguments: what it
-            // would dispatch on them escapes (e.g. fmt::write re-entered
-            // through Display::fmt with another writer).
-            self.note_escape(&new_cs);
-            let retty = self
-                .retty_fallback_from_poly(fndef.fn_sig())?
-                .unwrap_or_default();
-            if scope_matches_trace_filter(&new_scope) {
-                debug!(
-                    "TRACE recursive_hit FALLBACK COMPUTED for {:?}: new_scope={:?} retty={:?}",
-                    new_scope.0.name(),
-                    new_scope,
-                    retty
-                );
-            }
-            self.summaries
-                .borrow_mut()
-                .insert(new_key.clone(), (retty.clone(), SharedLog::default()));
-            if precise_count < 50 {
-                *self
-                    .scope_summaries_count
-                    .borrow_mut()
-                    .entry(base_scope_id(&new_scope))
-                    .or_insert(0) += 1;
-            }
-
-            let cur_key = self.key_stack.borrow().last().cloned().unwrap();
-
-            if scope_matches_trace_filter(&new_scope) {
-                debug!(
-                    "TRACE recursive_hit QUEUEING for {:?}: new_scope={:?} new_cs={:?}",
-                    new_scope.0.name(),
-                    new_scope,
-                    new_cs
-                );
-            }
-            self.wq.borrow_mut().entry(cur_key).or_default().push((
-                new_scope.clone(),
-                new_cs,
-                call_stack.clone(),
-            ));
-
-            return Ok(Some(retty));
+            return self.recursive_call_result(ctxt, call_stack, cur_scope, &new_scope, new_cs, fndef, args);
         }
 
         let _g = self.timing_span(TimingCat::InterpFnDefFinalDispatch, cur_scope);
@@ -4187,6 +4106,17 @@ impl<'a> InterpPass<'a> {
             args,
         );
         drop(_timing_guard);
+        // At a `dyn Fn*` call only closures taking the call's argument tuple
+        // can be targets (resolving the Fn method succeeds for any closure).
+        // A closure value of another signature reaches a receiver through a
+        // read that unions nested values (opaque internals); as a target it
+        // made the rewrite ask for `<closure as Fn<((),)>>` of a `Fn<(i64,)>`
+        // closure, an ICE.
+        if is_closure && let Some(GenericArgKind::Type(call_args_ty)) = genargs.0.get(1) {
+            assoc_fn_impls_fsa.retain(|(_, closure_args)| {
+                closure_args.as_ref().is_none_or(|a| closure_takes_args(a, call_args_ty))
+            });
+        }
         if trace_dispatch {
             warn!(
                 "[verifopt dispatch fsa] site={}@bb{bb} closure={is_closure} candidates={} receiver={}",
@@ -5209,6 +5139,110 @@ impl<'a> InterpPass<'a> {
 
     /// For each of the FSA candidate functions to call, resolve into a monomorphic
     /// instance and interpret as if it were a static call
+    /// A call whose callee scope (`new_scope`, with resolved arguments
+    /// `new_cs`) is already on the call stack: live recursion. Answered from
+    /// the summary for these arguments, else from the signature (recorded as
+    /// a recursion cut), and queued (`wq`) under the current frame's key, so
+    /// finish_frame re-interprets it with what the outer frame computed. Used
+    /// for recursive static calls (interp_fn_def) and recursive dispatch
+    /// candidates (simulate_static_calls) - those used to get the
+    /// signature's answer with no revisit at all, so a closure re-entering
+    /// itself through a `dyn Fn` (a Morphic port's iterators) left its
+    /// result any value for good.
+    fn recursive_call_result(
+        &self,
+        ctxt: &mut Context,
+        call_stack: &mut Vec<VOID>,
+        cur_scope: &VOID,
+        new_scope: &VOID,
+        new_cs: Vec<Constraints>,
+        fndef: FnDef,
+        args: &Vec<Operand>,
+    ) -> Result<Option<Constraints>, Error> {
+        let _g = self.timing_span(TimingCat::InterpFnDefCallStackChecks, cur_scope);
+        let precise_count = *self
+            .scope_summaries_count
+            .borrow()
+            .get(&base_scope_id(&new_scope))
+            .unwrap_or(&0);
+        let new_key: MemoKey = if precise_count >= 50 {
+            let widened: Vec<Constraints> = new_cs
+                .iter()
+                .map(crate::constraints::widen_constraints)
+                .collect();
+            (base_scope_id(&new_scope), ArgSet::new(&widened))
+        } else {
+            (base_scope_id(&new_scope), ArgSet::new(&new_cs))
+        };
+
+        let summary = self.summaries.borrow().get(&new_key).cloned();
+        if let Some((cs, writes)) = summary {
+            if precise_count >= 50 {
+                crate::assumptions::record(
+                    crate::assumptions::Reason::MemoWidenedReuse,
+                    new_scope.0.name(),
+                    Vec::new,
+                );
+            }
+            if scope_matches_trace_filter(&new_scope) {
+                debug!(
+                    "TRACE recursive_hit MEMOIZED HIT for {:?}: new_scope={:?} cached={:?}",
+                    new_scope.0.name(),
+                    new_scope,
+                    cs
+                );
+            }
+            record_memo_hit(&new_scope, precise_count >= 50, &writes);
+            self.replay_writes(ctxt, cur_scope, args, &writes);
+            return Ok(Some(cs));
+        }
+
+        crate::assumptions::record_call(crate::assumptions::Reason::RecursionCut, &fndef);
+        // The cut call isn't interpreted with these arguments: what it
+        // would dispatch on them escapes (e.g. fmt::write re-entered
+        // through Display::fmt with another writer).
+        self.note_escape(&new_cs);
+        let retty = self
+            .retty_fallback_from_poly(fndef.fn_sig())?
+            .unwrap_or_default();
+        if scope_matches_trace_filter(&new_scope) {
+            debug!(
+                "TRACE recursive_hit FALLBACK COMPUTED for {:?}: new_scope={:?} retty={:?}",
+                new_scope.0.name(),
+                new_scope,
+                retty
+            );
+        }
+        self.summaries
+            .borrow_mut()
+            .insert(new_key.clone(), (retty.clone(), SharedLog::default()));
+        if precise_count < 50 {
+            *self
+                .scope_summaries_count
+                .borrow_mut()
+                .entry(base_scope_id(&new_scope))
+                .or_insert(0) += 1;
+        }
+
+        let cur_key = self.key_stack.borrow().last().cloned().unwrap();
+
+        if scope_matches_trace_filter(&new_scope) {
+            debug!(
+                "TRACE recursive_hit QUEUEING for {:?}: new_scope={:?} new_cs={:?}",
+                new_scope.0.name(),
+                new_scope,
+                new_cs
+            );
+        }
+        self.wq.borrow_mut().entry(cur_key).or_default().push((
+            new_scope.clone(),
+            new_cs,
+            call_stack.clone(),
+        ));
+
+        Ok(Some(retty))
+    }
+
     fn simulate_static_calls(
         &self,
         term_span: &Span,
@@ -5413,15 +5447,34 @@ impl<'a> InterpPass<'a> {
                     if recursive_hit {
                         let _timing_guard =
                             self.timing_span(TimingCat::TermSimulateRecursiveFallback, cur_scope);
-                        crate::assumptions::record_call(crate::assumptions::Reason::RecursionCut, &fndef);
-                        let vals: Vec<Constraints> = args
-                            .iter()
-                            .filter_map(|a| {
-                                self.get_operand_constraints(ctxt, cur_scope, local_decls, a, is_closure)
-                            })
-                            .collect();
-                        self.note_escape(&vals);
-                        results.push(self.retty_fallback_from_poly(fndef.fn_sig()).unwrap());
+                        // Live recursion through a dispatch (a closure calling
+                        // itself through a `dyn Fn`): handled like a recursive
+                        // static call - summary or signature now, revisited
+                        // when the dispatching frame finishes.
+                        if callee_scope.0.has_body() {
+                            let new_cs = self.collect_resolved_args(
+                                ctxt,
+                                term_span,
+                                cur_scope,
+                                &self.get_body(&callee_scope),
+                                local_decls,
+                                args,
+                                is_closure,
+                            );
+                            results.push(self.recursive_call_result(
+                                ctxt, call_stack, cur_scope, &callee_scope, new_cs, fndef, args,
+                            )?);
+                        } else {
+                            crate::assumptions::record_call(crate::assumptions::Reason::RecursionCut, &fndef);
+                            let vals: Vec<Constraints> = args
+                                .iter()
+                                .filter_map(|a| {
+                                    self.get_operand_constraints(ctxt, cur_scope, local_decls, a, is_closure)
+                                })
+                                .collect();
+                            self.note_escape(&vals);
+                            results.push(self.retty_fallback_from_poly(fndef.fn_sig()).unwrap());
+                        }
                         drop(_timing_guard);
                         return Ok(());
                     }
@@ -7108,5 +7161,56 @@ fn static_pointer_operand(op: &Operand, ty: &Ty) -> Option<DefId> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// Whether the closure with generic args `closure_args` takes the argument
+/// tuple `call_args_ty`: its signature (a fn pointer type, second from the
+/// end of a closure's args) has the tuple as its one (rust-call) input, or
+/// the tuple's elements as its inputs. Lifetimes are ignored; anything not
+/// decidable here counts as a match (keeps the candidate - sound).
+fn closure_takes_args(closure_args: &GenericArgs, call_args_ty: &Ty) -> bool {
+    let n = closure_args.0.len();
+    let Some(GenericArgKind::Type(sig_ty)) = n.checked_sub(2).and_then(|i| closure_args.0.get(i)) else {
+        return true;
+    };
+    let TyKind::RigidTy(RigidTy::FnPtr(sig)) = sig_ty.kind() else { return true };
+    let TyKind::RigidTy(RigidTy::Tuple(call_elems)) = call_args_ty.kind() else { return true };
+    let inputs = sig.value.inputs();
+    let params: Vec<Ty> = match inputs {
+        [single] if matches!(single.kind(), TyKind::RigidTy(RigidTy::Tuple(_))) => match single.kind() {
+            TyKind::RigidTy(RigidTy::Tuple(elems)) => elems,
+            _ => unreachable!(),
+        },
+        _ => inputs.to_vec(),
+    };
+    params.len() == call_elems.len() && params.iter().zip(call_elems.iter()).all(|(a, b)| ty_matches_loose(a, b))
+}
+
+/// Structural type equality ignoring lifetimes; a type parameter or anything
+/// unhandled matches (closure_takes_args).
+fn ty_matches_loose(a: &Ty, b: &Ty) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a.kind(), b.kind()) {
+        (TyKind::RigidTy(RigidTy::Ref(_, x, m1)), TyKind::RigidTy(RigidTy::Ref(_, y, m2))) => m1 == m2 && ty_matches_loose(&x, &y),
+        (TyKind::RigidTy(RigidTy::RawPtr(x, m1)), TyKind::RigidTy(RigidTy::RawPtr(y, m2))) => m1 == m2 && ty_matches_loose(&x, &y),
+        (TyKind::RigidTy(RigidTy::Slice(x)), TyKind::RigidTy(RigidTy::Slice(y))) => ty_matches_loose(&x, &y),
+        (TyKind::RigidTy(RigidTy::Array(x, _)), TyKind::RigidTy(RigidTy::Array(y, _))) => ty_matches_loose(&x, &y),
+        (TyKind::RigidTy(RigidTy::Tuple(xs)), TyKind::RigidTy(RigidTy::Tuple(ys))) => {
+            xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| ty_matches_loose(x, y))
+        }
+        (TyKind::RigidTy(RigidTy::Adt(d1, a1)), TyKind::RigidTy(RigidTy::Adt(d2, a2))) => {
+            d1 == d2
+                && a1.0.len() == a2.0.len()
+                && a1.0.iter().zip(a2.0.iter()).all(|(x, y)| match (x, y) {
+                    (GenericArgKind::Type(x), GenericArgKind::Type(y)) => ty_matches_loose(x, y),
+                    _ => true,
+                })
+        }
+        (TyKind::Param(_), _) | (_, TyKind::Param(_)) => true,
+        (TyKind::RigidTy(ra), TyKind::RigidTy(rb)) => std::mem::discriminant(&ra) == std::mem::discriminant(&rb) && !matches!(ra, RigidTy::Int(_) | RigidTy::Uint(_) | RigidTy::Bool | RigidTy::Char | RigidTy::Float(_) | RigidTy::Str | RigidTy::Never),
+        _ => true,
     }
 }

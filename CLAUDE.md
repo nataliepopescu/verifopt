@@ -1285,6 +1285,35 @@ Gotchas hit doing it:
   `call_once_force` closure for `get_or_init<io::stdio::cleanup::{closure}>`
   (`rt::cleanup` -> `io::cleanup` -> `STDOUT.get_or_init`, only runs when
   STDOUT was never initialized) - look at the new root's set for it.
+- **Recursion as a real fixpoint (pinned Nov 20, future).** Recursion is
+  approximated two ways today: a recursive *static* call (`interp_fn_def`,
+  callee already on the stack with the same args) is answered from a
+  summary or its signature (`[recursion cut]`), queued (`wq`), and
+  re-interpreted once when the outer frame finishes (`finish_frame_inner`),
+  nested up to `MAX_DEPTH` (50) revisits, then a final traverse - a fixed
+  revisit cascade, not a fixpoint. A recursive *dispatch candidate*
+  (`simulate_static_calls`, `call_stack.contains(&callee_scope)`) got the
+  signature's any value with no revisit at all (being given the static
+  path's queue/revisit - option 3, Nov 20). The principled version: treat a
+  recursive cycle like a loop - start the recursive call's result at
+  bottom, interpret, feed the computed result back as the recursive call's
+  result, repeat until stable, widen to the type after N rounds (as for
+  loops, §3) - for static and dispatched recursion alike, replacing the
+  queue/revisit cascade. More precise (deep / mutual recursion through
+  closures, `nat_to_string`-style) but touches memo / summary keys, write
+  logs, pending return aliases and the depth limit: days of work plus a
+  ripgrep cost risk. Do it when the one-revisit approximation proves too
+  weak on a real case.
+- **Unknown `dyn Fn` receivers have no candidates (pinned Nov 20).** A
+  receiver that is \"any value\" of a `dyn Fn*` type (`Dynamic([Fn])`, e.g.
+  after a recursion cut or a widening) resolves to CHA's explicit `Fn`
+  impls only (`<Box<F> as Fn>`, `<Exclusive<F> as Fn>`): closures and fn
+  items are never candidates, so code reached only through them is never
+  interpreted (sound for the rewrite - those sites stay unrecorded or CHA -
+  but it hides code). Fix: candidates = the closures / fn items some crate
+  builds a vtable for that exact `dyn Fn` type (instance manifests' vtable
+  lists, VTmax - RTA's criterion), interpreted with any-valued captures.
+  Seen in the Morphic ports (primes_iter's `filter` / `is_prime`).
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

@@ -2783,6 +2783,12 @@ pub fn store_size(store: &ConstraintStore) -> (usize, usize) {
 /// (reads of a static's value): a field some disjunct lacks reads as any
 /// value of its type next to the others' values instead of making the whole
 /// read unknown.
+/// NonNull / Unique: wrappers around one pointer (project_value).
+fn is_transparent_pointer(adtdef: &AdtDef) -> bool {
+    let name = adtdef.0.name();
+    name.ends_with("ptr::NonNull") || name.ends_with("ptr::Unique")
+}
+
 /// Every value nested anywhere in `c`, `c` included (project_value's opaque
 /// reads; like Context::flatten_one, without the context).
 fn flatten_nested(c: &Constraint, out: &mut Constraints) {
@@ -2829,6 +2835,24 @@ pub fn project_value(
             // `(*ptr).2` (RcInner's value, after MIR inlining of Rc's deref
             // through a transmuted NonNull) any value of `dyn Fn`: the
             // closure in a Morphic port's `Rc<dyn Fn>` was never called.
+            // A NonNull / Unique is a transparent pointer: a value is
+            // represented by its pointee, so its field 0 holds what it points
+            // to - the field read continues there. Only when that doesn't
+            // have the field either does the read flatten (below): flattening
+            // first also yielded the pointee's nested values (a closure's
+            // captured closures), i.e. closures of other signatures at a
+            // `dyn Fn` call.
+            Some(RunningConstraint::Adt(adtdef, _, _, fields))
+                if !fields.contains_key(&idx) && is_transparent_pointer(adtdef) && fields.contains_key(&0) =>
+            {
+                let mut inner_out = Constraints::new();
+                if fields[&0].inner.iter().all(|ic| field(ic, idx, &mut inner_out)) {
+                    out.append(inner_out);
+                } else {
+                    flatten_nested(c, out);
+                }
+                true
+            }
             Some(RunningConstraint::Adt(adtdef, _, _, fields))
                 if !fields.contains_key(&idx) && crate::convert::is_opaque_internal_defid(adtdef) =>
             {

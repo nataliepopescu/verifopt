@@ -2783,6 +2783,35 @@ pub fn store_size(store: &ConstraintStore) -> (usize, usize) {
 /// (reads of a static's value): a field some disjunct lacks reads as any
 /// value of its type next to the others' values instead of making the whole
 /// read unknown.
+/// Every value nested anywhere in `c`, `c` included (project_value's opaque
+/// reads; like Context::flatten_one, without the context).
+fn flatten_nested(c: &Constraint, out: &mut Constraints) {
+    out.push(c.clone());
+    match &c.cfc {
+        Some(RunningConstraint::Adt(_, _, _, fields)) | Some(RunningConstraint::Closure(_, _, fields)) => {
+            for v in fields.values() {
+                for inner in v.inner.iter() {
+                    flatten_nested(inner, out);
+                }
+            }
+        }
+        Some(RunningConstraint::Tuple(elems)) => {
+            for v in elems {
+                for inner in v.inner.iter() {
+                    flatten_nested(inner, out);
+                }
+            }
+        }
+        Some(RunningConstraint::Ptr(box inner)) | Some(RunningConstraint::List(box inner)) => flatten_nested(inner, out),
+        Some(RunningConstraint::Idk(box inner)) => {
+            for ic in inner.inner.iter() {
+                flatten_nested(ic, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub fn project_value(
     cs: &Constraints,
     projection: &[ProjectionElem],
@@ -2793,6 +2822,19 @@ pub fn project_value(
             // A missing field is unknown (see Context::step_field_one), so
             // the whole projected read is - the caller falls back to any
             // value of the read place's type.
+            // An opaque internal (NonNull, Unique, RcInner, Box, ...: see
+            // is_opaque_internal_defid) isn't modelled field by field - a read
+            // through one yields everything nested in it, as get_constraints'
+            // opaque mode does. Giving up instead made a read of
+            // `(*ptr).2` (RcInner's value, after MIR inlining of Rc's deref
+            // through a transmuted NonNull) any value of `dyn Fn`: the
+            // closure in a Morphic port's `Rc<dyn Fn>` was never called.
+            Some(RunningConstraint::Adt(adtdef, _, _, fields))
+                if !fields.contains_key(&idx) && crate::convert::is_opaque_internal_defid(adtdef) =>
+            {
+                flatten_nested(c, out);
+                true
+            }
             Some(RunningConstraint::Adt(_, _, _, fields)) | Some(RunningConstraint::Closure(_, _, fields)) => {
                 match fields.get(&idx) {
                     Some(v) => {

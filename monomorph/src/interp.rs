@@ -4187,6 +4187,14 @@ impl<'a> InterpPass<'a> {
             args,
         );
         drop(_timing_guard);
+        if trace_dispatch {
+            warn!(
+                "[verifopt dispatch fsa] site={}@bb{bb} closure={is_closure} candidates={} receiver={}",
+                caller_scope.0.name(),
+                assoc_fn_impls_fsa.len(),
+                format!("{:?}", resolved_args.first()).chars().take(700).collect::<String>()
+            );
+        }
 
         let _timing_guard = self.timing_span(TimingCat::TermVirtualCallPrep, caller_scope);
         let fsa_empty = assoc_fn_impls_fsa.is_empty();

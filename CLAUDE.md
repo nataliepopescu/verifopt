@@ -1314,6 +1314,28 @@ Gotchas hit doing it:
   builds a vtable for that exact `dyn Fn` type (instance manifests' vtable
   lists, VTmax - RTA's criterion), interpreted with any-valued captures.
   Seen in the Morphic ports (primes_iter's `filter` / `is_prime`).
+- **Only compiled instances (pinned Nov 21, ~half a day).** At an unknown
+  receiver the analysis interprets CHA candidates with made-up args, e.g.
+  `<Exclusive<F> as Fn>::call` with `F = dyn Fn(..)`, an instance nothing
+  compiles - and records its sites (why verifopt lists one site more than
+  the other rungs on twovariant / visitor: 93 / 103 vs 92 / 102). Fix: drop
+  any dispatch candidate (and any recorded site) whose exact instance isn't
+  in the compiled-instance set (`chamax::compiled_instances` / the instance
+  manifests); sound because a vtable can only point at a compiled instance
+  and the analysis reads the same optimized MIR codegen compiles. Only when
+  the set is complete (every crate wrote a manifest - build-std); off
+  otherwise, as CHAmax's "incomplete". Likely shrinks ripgrep's analysis.
+- **RTA before CHA as the fallback (pinned Nov 21, ~1 day).** Run extended
+  RTA (`VERIFOPT_RTA=ext`'s analysis, 0.2 s on the benchmarks) before the
+  interpreter and use its exact instances per `dyn` type (a) inside the
+  analysis for an unknown receiver of `dyn T` instead of CHA's impls (gives
+  `dyn Fn` closures / fn items - the item above), (b) after it for sites not
+  reached or equal to CHA, intersected with CHAmax. Order: verifopt's set,
+  else RTA's if RTA saw the `dyn` type, else CHA; always within compiled
+  instances. Changes the assumption behind the fallback: CHA needs no
+  reachability, RTA's set holds only if RTA saw every vtable creation
+  (entry points neither models: signal / interrupt handlers) - say so in
+  the evaluation.
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

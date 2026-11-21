@@ -1789,9 +1789,17 @@ binary, but it makes the analysis's "precision" look better than it is).
 
 **RTA and rupta wired in (Nov 20).** Both run *inside* the plugin, in place
 of the interpreter, so they see the exact build config and use the same
-store, CHAmax fallback (sites they don't reach or can't list completely keep
-their CHA candidates) and stats; their sets are trusted like verifopt's
-(unguarded). Rupta is a path dependency (`~/hack/rupta-port`, branch
+store and stats; their sets are trusted like verifopt's (unguarded).
+**No CHA fallback for them (Nov 21, the user's rule):** a baseline rewrites
+only from its own complete sets - a site it doesn't reach or can't list
+completely isn't stored (stays the dyn call), and the CHAmax bound doesn't
+override its sets (`rewrite.rs`: `baseline_mode` skips them in the store
+loop and the CHAmax-exact loop). They're still in the stats ("not
+reached"). Only verifopt falls back (CHA, or RTA with
+`VERIFOPT_FALLBACK=rta`); rung 3 is CHAmax by definition. Results before
+this (Nov 20-21 tables) counted CHAmax rewrites at sites a baseline left
+alone - e.g. imix rupta's 553 = mostly rung 3's 513 single-instance sites.
+Rupta is a path dependency (`~/hack/rupta-port`, branch
 `port-fork-nightly`); plugin side `monomorph/src/rta.rs`.
 - `VERIFOPT_RTA=1`: rupta's RTA as published, from rupta's entry (`main`).
   `VERIFOPT_RTA=ext`: with verifopt's additions (`RapidTypeAnalysis::extended`):

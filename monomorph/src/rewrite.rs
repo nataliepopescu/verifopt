@@ -486,7 +486,15 @@ impl Callbacks for FsaCallbacks {
             // after CHAmax (below).
             let mut site_keys: HashMap<(DefId, usize, rustc_public::ty::GenericArgs), rustc_verifopt::SiteKey> =
                 HashMap::new();
+            // A baseline (VERIFOPT_RTA / VERIFOPT_RUPTA) rewrites only from its
+            // own complete sets: a site it didn't reach, or couldn't list
+            // completely, isn't stored (stays the dyn call) - no CHA fallback,
+            // and no CHAmax bound below. Only verifopt falls back.
+            let baseline_mode = crate::rta::enabled();
             for ((defid, bb, caller_genargs), (_, ts)) in targets {
+                if baseline_mode && !rta_exact.contains_key(&(defid, bb, caller_genargs.clone())) {
+                    continue;
+                }
                 let Some(hash) = to_hash(defid) else {
                     continue;
                 };
@@ -646,7 +654,7 @@ impl Callbacks for FsaCallbacks {
                 let mut exact = 0usize;
                 let mut exact_multi = 0usize;
                 let max_candidates = crate::chamax::max_candidates();
-                for (key, c) in &chamax {
+                for (key, c) in chamax.iter().filter(|_| !baseline_mode) {
                     // CHAmax, or VTmax under VERIFOPT_EXACT_FROM=vtables.
                     let Some((total, instances)) = c.exact_bound() else {
                         continue;

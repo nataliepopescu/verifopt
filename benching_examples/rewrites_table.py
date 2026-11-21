@@ -46,3 +46,49 @@ for order, (key, label) in enumerate(rungs):
 w = csv.DictWriter(open(out, "w", newline=""), fieldnames=list(rows[0].keys()))
 w.writeheader(); w.writerows(rows)
 print(len(rows), "rows")
+
+# Second table (optional 4th argument, OUT_CANDIDATES_CSV): per analysis, how
+# many sites ended up with N target functions (impls; distinct functions, so
+# an impl reached for several receiver types counts once). The analyses' sets
+# don't depend on K: read from the K=1 run. Reference rows from rung 3's stats:
+# CHA (every impl of the method) and CHAmax (impls with a compiled instance;
+# n/a at Fn* dispatch, where CHA can't list closures).
+if len(sys.argv) > 4:
+    buckets = ["0", "1", "2", "3", "4", "5-8", "9-16", "17+"]
+    def bucket(n):
+        return str(n) if n <= 4 else "5-8" if n <= 8 else "9-16" if n <= 16 else "17+"
+    def blocks(row):
+        try:
+            return open(f"{ex}/verifopt_results_bm_default_{row}_target/stats").read().split("\nCaller: ")[1:]
+        except FileNotFoundError:
+            return None
+    fns = lambda block, tag: set(re.findall(r"(?:\[|, )\(DefId \{ id: (\d+)", re.search(rf"^{tag} \(\d+\): (.*)$", block, re.M).group(1)))
+    out_rows = []
+    def add(order, label, counts):
+        out_rows.append(dict(order=order, analysis=label, sites=sum(counts.values()),
+                             **{f"n_{b}": counts[b] for b in buckets + ["na", "unreached"]}))
+    ref = blocks("rung3_k1")
+    if ref:
+        c = collections.Counter(bucket(len(fns(b, "CHA"))) for b in ref)
+        add(0, "CHA (every impl)", c)
+        c = collections.Counter()
+        for b in ref:
+            m = re.search(r"^CHAmax \((n/a|\d+)[^)]*\): (.*)$", b, re.M)
+            c["na" if m.group(1) == "n/a" else bucket(len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(2))))] += 1
+        add(1, "CHAmax (impls with a compiled instance)", c)
+    for order, (key, label) in enumerate(rungs):
+        if key == "rung3":
+            continue
+        bl = blocks(f"{key}_k1")
+        if bl is None:
+            continue
+        c = collections.Counter()
+        for b in bl:
+            if re.search(r"^Source: not reached", b, re.M):
+                c["unreached"] += 1
+            else:
+                c[bucket(len(fns(b, "FSA")))] += 1
+        add(order + 2, label, c)
+    w = csv.DictWriter(open(sys.argv[4], "w", newline=""), fieldnames=list(out_rows[0].keys()))
+    w.writeheader(); w.writerows(out_rows)
+    print(len(out_rows), "candidate rows")

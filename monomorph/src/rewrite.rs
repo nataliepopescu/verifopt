@@ -119,6 +119,10 @@ impl Callbacks for FsaCallbacks {
                 // The program's compiled instances: the CHA fallback's
                 // candidates (InterpPass::expand_cha_candidates), and every
                 // site in CHAmax-only mode.
+                // The analysis phase's own time (bench_matrix.sh's build_times.csv):
+                // from collecting the compiled instances to the end of whichever
+                // analysis runs (verifopt's, RTA's or rupta's) - not the build.
+                let analysis_start = std::time::Instant::now();
                 let compiled = crate::chamax::compiled_instances(tcx);
                 let cha_only = std::env::var_os("VERIFOPT_CHA_ONLY").is_some();
                 // Whether an object of type `self_ty`, escaping into code the
@@ -329,6 +333,7 @@ impl Callbacks for FsaCallbacks {
                         unreached.len() - poisoned,
                     );
                 }
+                eprintln!("verifopt: analysis phase {:.1} s", analysis_start.elapsed().as_secs_f64());
                 (targets, tags, cha, assumptions, unreached, rta_exact)
             })) else {
                 debug!(

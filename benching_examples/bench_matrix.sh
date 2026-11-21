@@ -26,6 +26,7 @@
 #   lto_elim  fat LTO + verifopt's vtable elimination (standalone, no VFE)
 #   lto_vfe_elim  fat LTO + VFE + vtable elimination
 #
+# Build times and peak memory per build: results/<example>/build_times.csv.
 # Environment: KS (default "1 4"), CONFIGS (default: all five above),
 # ROWS (only these rows, e.g. "hook_k1 hook_k4"; hook rows need verifopt_k* built),
 # PLUGIN_ROOT (cargo-verifopt install root, default /tmp/vo_lp),
@@ -72,9 +73,22 @@ cv() {
     lto_elim) flags="-C lto=fat -Zverifopt-vtable-elim"; lto=fat ;;
     lto_vfe_elim) flags="-C lto=fat -Zvirtual-function-elimination -Zverifopt-vtable-elim"; lto=fat ;;
   esac
+  # GNU time: wall seconds and peak RSS (KB) of the largest single process in
+  # the build (the compiler running the analysis), into build_times.csv with
+  # the number of other cargo-verifopt runs at the start (parallel builds slow
+  # each other: only 0 is a clean timing) and the analysis phase's own time.
+  local others; others=$(pgrep -fc 'bin/cargo-verifopt verifopt' || true)
+  local tf; tf=$(mktemp)
   ( cd "$EX" && CARGO_PROFILE_RELEASE_LTO=$lto RUSTFLAGS="$flags" VERIFOPT_BUILD_STD=1 \
-      VERIFOPT_LOG=monomorph=warn cargo verifopt --release --target-dir "$(tdir "$cfg" "$row")" \
+      VERIFOPT_LOG=monomorph=warn /run/current-system/sw/bin/time -o "$tf" -f "%e %M" \
+      cargo verifopt --release --target-dir "$(tdir "$cfg" "$row")" \
       --bin "$BIN" --target $TARGET "$@" ) > "$RESULTS/build_${cfg}_${row}.log" 2>&1
+  local rc=$?
+  local times; times=$(tail -1 "$tf"); rm -f "$tf"
+  local an; an=$(grep -ho 'verifopt: analysis phase [0-9.]*' "$RESULTS/build_${cfg}_${row}.log" | awk '{s+=$4} END {print s+0}')
+  [ -f "$RESULTS/build_times.csv" ] || echo "date,config,row,rc,wall_s,maxrss_kb,analysis_s,other_builds" > "$RESULTS/build_times.csv"
+  echo "$(date +%FT%T),$cfg,$row,$rc,${times% *},${times#* },$an,$others" >> "$RESULTS/build_times.csv"
+  return $rc
 }
 
 build() {

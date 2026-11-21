@@ -1734,6 +1734,39 @@ binary, but it makes the analysis's "precision" look better than it is).
   multi-root option in the port), and to the RTA plugin walk - otherwise the
   comparison measures entry points, not the analyses.
 
+**RTA and rupta wired in (Nov 20).** Both run *inside* the plugin, in place
+of the interpreter, so they see the exact build config and use the same
+store, CHAmax fallback (sites they don't reach or can't list completely keep
+their CHA candidates) and stats; their sets are trusted like verifopt's
+(unguarded). Rupta is a path dependency (`~/hack/rupta-port`, branch
+`port-fork-nightly`); plugin side `monomorph/src/rta.rs`.
+- `VERIFOPT_RTA=1`: rupta's RTA as published, from rupta's entry (`main`).
+  `VERIFOPT_RTA=ext`: with verifopt's additions (`RapidTypeAnalysis::extended`):
+  verifopt's roots (`lang_start::<T>` around `main`) + the panic handler,
+  vtables / functions / statics in evaluated constants and statics (rupta
+  collected statics but never walked them), `Drop` terminators reaching drop
+  glue, address-taken functions as roots.
+- `VERIFOPT_RUPTA=ander` / `cs` / `cs:K`: rupta's pointer analyses as
+  published (from `main`); call-site-sensitive sets are unioned over contexts
+  per (instance, bb) - a site is one piece of machine code for every context.
+- Export (`rupta-port/src/pta/export.rs`, RTA's `dyn_sites`): per dyn / dyn-Fn
+  site the exact instances its vtables hold (re-resolved with
+  `expect_resolve_for_vtable`); a site whose slot is a shim or a fn item as
+  `dyn Fn` keeps its CHA candidates. Rupta itself has no fallback: a target
+  comes only from the receiver's points-to set; empty = no edges.
+- Matrix rows (`bench_matrix.sh`, via `ROWS=`): `rta_kK`, `rtax_kK`,
+  `ander_kK`, `cs1_kK` (+ `_canon`). Plugin root `/tmp/vo_rta`.
+- Fork (`verifopt_rewrite.rs`): exact targets may be closures (called as
+  `<{closure} as Fn*>::call*`, the compared fn pointer is that operand).
+- Results, default config (job tmp; `benching_examples/results/`): every row
+  matches plain at K=1 and at K=4 with `--canonical`; without it every K=4
+  row fails on visitor (wrong checksums / segfault) and rupta's on
+  twovariant (segfault at exit in std's `Once::call`) - duplicate copies
+  (§6), not the analyses. Sites reached (of 92 twovariant / 102 visitor):
+  RTA 10 / 16, rupta (both) 25 / 31, RTA ext 56 / 62; extra `single exact`
+  at K=1: RTA 0 / 0, rupta 2 / 4, RTA ext 8 / 7. Analysis time < 0.2 s.
+  Next: imix, ripgrep (rupta may run out of memory - report it if so).
+
 **Experiment: tock deferred calls back to `dyn`** (planned Oct 27). Tock's
 `kernel/deferred_call.rs` hand-devirtualizes: `DynDefCallRef { data: *const
 (), callback: fn(*const ()) }`, the callback a closure in generic

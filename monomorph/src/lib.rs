@@ -27,6 +27,7 @@ pub mod logger;
 pub mod merge;
 //pub mod projection;
 pub mod rewrite;
+pub mod rta;
 pub mod sig_collect;
 pub mod stdlib_stubs;
 pub mod timing;

@@ -104,7 +104,7 @@ pub struct FsaCallbacks {
 }
 
 impl Callbacks for FsaCallbacks {
-    fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+    fn after_analysis<'tcx>(&mut self, compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
         debug!(
             "[verifopt debug][after_analysis entry] crate={:?} skip_analysis={:?}",
             tcx.crate_name(LOCAL_CRATE),
@@ -115,7 +115,7 @@ impl Callbacks for FsaCallbacks {
         }
 
         let _ = rustc_internal::run(tcx, || {
-            let Ok((targets, tags, cha, assumptions, unreached)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let Ok((targets, tags, cha, assumptions, unreached, rta_exact)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // The program's compiled instances: the CHA fallback's
                 // candidates (InterpPass::expand_cha_candidates), and every
                 // site in CHAmax-only mode.
@@ -282,7 +282,42 @@ impl Callbacks for FsaCallbacks {
                         ),
                     ))
                 })();
-                start_verifopt(self.options.clone(), compiled, cha_only, &assoc_ok, runtime_entry)
+                // RTA baseline (VERIFOPT_RTA, rta.rs): the sites are enumerated as
+                // in CHAmax-only mode, then every site RTA can give a complete
+                // instance list for takes RTA's set instead of CHA's.
+                let rta_mode = crate::rta::enabled();
+                let (mut targets, tags, cha, assumptions, mut unreached) =
+                    start_verifopt(self.options.clone(), compiled, cha_only || rta_mode, &assoc_ok, runtime_entry);
+                let mut rta_exact = HashMap::new();
+                if rta_mode {
+                    let rta = crate::rta::run(compiler, tcx, &self.options.entry_func, &SHAPES);
+                    let (mut used, mut not_compiled) = (0usize, 0usize);
+                    for (key, (impls, exact)) in rta.sites {
+                        let Some((span, _)) = targets.get(&key) else {
+                            not_compiled += 1;
+                            continue;
+                        };
+                        let span = span.clone();
+                        targets.insert(key.clone(), (span, impls));
+                        unreached.remove(&key);
+                        rta_exact.insert(key, exact);
+                        used += 1;
+                    }
+                    let poisoned = rta.poisoned.keys().filter(|k| targets.contains_key(*k)).count();
+                    let mut reasons: HashMap<String, usize> = HashMap::new();
+                    for why in rta.poisoned.values() {
+                        let short = why.split([':', '(']).next().unwrap_or("").trim().to_string();
+                        *reasons.entry(short).or_default() += 1;
+                    }
+                    eprintln!(
+                        "verifopt: baseline (RTA / rupta): {used} of {} compiled dispatch sites get its targets; {poisoned} \
+                         reached without a complete instance list ({reasons:?}) and {} not reached keep \
+                         their CHA candidates; {not_compiled} RTA sites aren't compiled sites",
+                        targets.len(),
+                        unreached.len() - poisoned,
+                    );
+                }
+                (targets, tags, cha, assumptions, unreached, rta_exact)
             })) else {
                 debug!(
                     "[verifopt debug] start_verifopt itself panicked - no store written this run"
@@ -584,6 +619,31 @@ impl Callbacks for FsaCallbacks {
                     store.exact.insert(site_key.clone());
                     exact += 1;
                 }
+                // RTA's sets (VERIFOPT_RTA): exact instances, complete for the
+                // site, so 1..=K of them are rewritten without a fallback - unless
+                // the bound above already gave the site as few.
+                let (mut rta_single, mut rta_multi) = (0usize, 0usize);
+                for (key, instances) in &rta_exact {
+                    let Some(site_key) = site_keys.get(key) else {
+                        continue;
+                    };
+                    let n = instances.len();
+                    if n == 0 || n > max_candidates || store.tags.contains_key(site_key) {
+                        continue;
+                    }
+                    if store.exact.contains(site_key) && store.targets.get(site_key).is_some_and(|t| t.len() <= n) {
+                        continue;
+                    }
+                    store.targets.insert(site_key.clone(), instances.clone());
+                    store.exact.insert(site_key.clone());
+                    if n == 1 { rta_single += 1 } else { rta_multi += 1 }
+                }
+                if rta_single + rta_multi > 0 {
+                    warn!("[verifopt][store] RTA: {rta_single} sites exact single, {rta_multi} with 2..={max_candidates} exact instances");
+                    eprintln!("verifopt: RTA: {rta_single} sites exact single, {rta_multi} with 2..={max_candidates} exact instances (beyond the bound's)");
+                }
+                exact += rta_single;
+                exact_multi += rta_multi;
                 if exact + exact_multi > 0 {
                     for (hash, shape) in manifest_shapes {
                         store.shapes.entry(hash).or_insert(shape);

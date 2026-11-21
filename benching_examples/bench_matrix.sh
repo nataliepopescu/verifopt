@@ -10,7 +10,11 @@
 # script). Run inside ~/hack/verifopt-examples/shell.nix.
 #
 # Rows: plain; per K in $KS: hook-only (verifopt's store, --skip-rewrite),
-# rung 3 (VERIFOPT_CHA_ONLY=1, CHAmax everywhere), verifopt. Rewrites are
+# rung 3 (VERIFOPT_CHA_ONLY=1, CHAmax everywhere), verifopt; rta_K rows
+# (VERIFOPT_RTA=1, rupta's RTA as published, instead of the analysis) and rtax_K
+# rows (VERIFOPT_RTA=ext, with verifopt's extensions), ander_K / cs1_K rows
+# (VERIFOPT_RUPTA=ander / cs:1, rupta's pointer analyses as published) only
+# via ROWS. Rewrites are
 # unguarded (the default). Every build compiles std from source (-Zbuild-std
 # via VERIFOPT_BUILD_STD): VFE needs it - with a prebuilt std it is unsound,
 # std reads vtables untyped - and all columns then use the same std. Configs:
@@ -82,6 +86,10 @@ build() {
         plain) cv "$cfg" "$row" --skip-analysis --skip-rewrite "${canon[@]}" ;;
         verifopt_k*) cv "$cfg" "$row" --max-candidates "${base#verifopt_k}" "${canon[@]}" ;;
         rung3_k*) VERIFOPT_CHA_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#rung3_k}" "${canon[@]}" ;;
+        rta_k*) VERIFOPT_RTA=1 cv "$cfg" "$row" --max-candidates "${base#rta_k}" "${canon[@]}" ;;
+        rtax_k*) VERIFOPT_RTA=ext cv "$cfg" "$row" --max-candidates "${base#rtax_k}" "${canon[@]}" ;;
+        ander_k*) VERIFOPT_RUPTA=ander cv "$cfg" "$row" --max-candidates "${base#ander_k}" "${canon[@]}" ;;
+        cs1_k*) VERIFOPT_RUPTA=cs:1 cv "$cfg" "$row" --max-candidates "${base#cs1_k}" "${canon[@]}" ;;
         hook_k*)
           # verifopt's store for this K, rewrite off: partitioning only
           local k=${base#hook_k} src

@@ -1,0 +1,204 @@
+//! RTA baseline (`VERIFOPT_RTA=1`): rupta's Rapid Type Analysis
+//! (`~/hack/rupta-port`, `pre_analysis::rta`) in place of the interpreter.
+//!
+//! RTA walks the program from its roots; a `dyn Trait` call reaches the
+//! impls of the types whose vtable for that trait is created (an unsize cast,
+//! or a vtable in a constant / static) in reachable code. Its targets are
+//! instances, so every usable site goes into the store as exact instances
+//! (`single exact` / `pointers exact`). Sites RTA doesn't reach, or can't
+//! give a complete instance list for, keep their CHA candidates - CHAmax
+//! decides them, as in CHAmax-only mode.
+//!
+//! Two modes, to tell rupta's RTA apart from what verifopt adds to it:
+//! - `VERIFOPT_RTA=1` (any value but `ext`): rupta's RTA as published, from
+//!   `main` (rupta's entry): vtables only from unsize casts in reachable
+//!   bodies; constants, statics, drops and escaping functions not followed.
+//! - `VERIFOPT_RTA=ext`: verifopt's extensions (`RapidTypeAnalysis::extended`)
+//!   - the roots verifopt's analysis uses (`lang_start::<T>` around `main`)
+//!   plus the panic handler, vtables / functions / statics in evaluated
+//!   constants and statics, `Drop` terminators reaching drop glue (a `dyn`
+//!   drop: every type cast to it), address-taken functions as roots.
+//! The per-site bookkeeping (exact instances, unusable sites) is the same in
+//! both.
+//!
+//! `VERIFOPT_RUPTA=ander` / `cs` / `cs:K`: rupta's pointer analyses as
+//! published (Andersen; call-site sensitive, k = K, default 1 - contexts
+//! unioned per site) instead, from rupta's entry. Same export and store path;
+//! like the analysis, assumed sound.
+
+extern crate rustc_interface;
+extern crate rustc_middle;
+extern crate rustc_public;
+extern crate rustc_span;
+extern crate rustc_verifopt;
+
+use std::collections::HashMap;
+
+use rustc_interface::interface::Compiler;
+use rustc_middle::ty::{Instance, TyCtxt, TypingEnv};
+use rustc_public::{DefId, rustc_internal, ty::GenericArgs};
+use rustc_span::def_id::DefPathHash;
+use rustc_verifopt::{ShapeRegistry, hash_args};
+
+pub type SiteKey = (DefId, usize, GenericArgs);
+pub type ExactTargets = Vec<(DefPathHash, Option<Vec<DefPathHash>>)>;
+
+pub struct RtaResult {
+    /// Usable sites: the impl functions RTA's instances belong to (for the
+    /// stats, in place of FSA's set) and the instances themselves (store).
+    pub sites: HashMap<SiteKey, (Vec<(DefId, Option<GenericArgs>)>, ExactTargets)>,
+    /// Reached sites without a complete instance list, with the reason.
+    pub poisoned: HashMap<SiteKey, String>,
+}
+
+pub fn enabled() -> bool {
+    std::env::var_os("VERIFOPT_RTA").is_some_and(|v| !v.is_empty()) || rupta_mode().is_some()
+}
+
+/// `VERIFOPT_RUPTA`: None (off), Some(None) = Andersen, Some(Some(k)) =
+/// call-site sensitive with depth k.
+fn rupta_mode() -> Option<Option<u32>> {
+    let v = std::env::var("VERIFOPT_RUPTA").ok()?;
+    match v.as_str() {
+        "" => None,
+        "ander" | "andersen" => Some(None),
+        "cs" => Some(Some(1)),
+        _ => match v.strip_prefix("cs:").and_then(|k| k.parse().ok()) {
+            Some(k) => Some(Some(k)),
+            None => panic!("VERIFOPT_RUPTA={v:?}: expected ander, cs or cs:K"),
+        },
+    }
+}
+
+/// `VERIFOPT_RTA=ext`: verifopt's extensions on (see the module docs).
+pub fn extended() -> bool {
+    std::env::var_os("VERIFOPT_RTA").is_some_and(|v| v == "ext")
+}
+
+/// Extended mode's roots: std's `lang_start::<T>` and `main` (as for the analysis),
+/// plus the panic handler (`panic_impl`, reached from core only through a
+/// foreign declaration); `entry_func` alone for `#![no_main]` crates.
+fn roots_ext<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<(rustc_span::def_id::DefId, rustc_middle::ty::GenericArgsRef<'tcx>)> {
+    let mut roots = Vec::new();
+    let env = TypingEnv::fully_monomorphized();
+    if let Some((main_def, _)) = tcx.entry_fn(()) {
+        roots.push((main_def, tcx.mk_args(&[])));
+        if let Some(start) = tcx.lang_items().start_fn() {
+            let ret = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(main_def).instantiate_identity().output());
+            if let Ok(Some(inst)) = Instance::try_resolve(tcx, env, start, tcx.mk_args(&[ret.into()])) {
+                roots.push((inst.def_id(), inst.args));
+            }
+        }
+    }
+    if let Some(panic_impl) = tcx.lang_items().panic_impl()
+        && tcx.is_mir_available(panic_impl)
+    {
+        roots.push((panic_impl, tcx.mk_args(&[])));
+    }
+    roots
+}
+
+pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shapes: &ShapeRegistry) -> RtaResult {
+    let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
+    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new() };
+    let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
+        eprintln!("verifopt: RTA: no entry point; every site keeps its CHA candidates");
+        return result;
+    };
+    if let Some(mode) = rupta_mode() {
+        use rupta::pta::PointerAnalysis;
+        use rupta::pta::strategies::context_strategy::KCallSiteSensitive;
+        let now = std::time::Instant::now();
+        let (name, sites) = match mode {
+            None => {
+                let mut pta = rupta::pta::andersen::AndersenPTA::new(&mut acx);
+                pta.analyze();
+                ("Andersen".to_string(), pta.dyn_sites())
+            }
+            Some(k) => {
+                let mut pta = rupta::pta::context_sensitive::ContextSensitivePTA::new(
+                    &mut acx,
+                    KCallSiteSensitive::new(k as usize),
+                );
+                pta.analyze();
+                (format!("call-site sensitive, k={k}"), pta.dyn_sites())
+            }
+        };
+        eprintln!("verifopt: rupta ({name}): {} dyn call sites, {:?}", sites.len(), now.elapsed());
+        export(tcx, sites, shapes, &mut result);
+        return result;
+    }
+    let extended = extended();
+    // Plain RTA starts where rupta does: its entry (`main`, or --entry-func).
+    // Extended: verifopt's roots - with --entry-func that entry, else std's
+    // runtime around `main` - plus the panic handler.
+    let mut roots = Vec::new();
+    if extended {
+        roots = roots_ext(tcx);
+        if !entry_func.is_empty() {
+            roots.retain(|(d, _)| Some(*d) == tcx.lang_items().panic_impl());
+        }
+    }
+    if !entry_func.is_empty() || roots.iter().all(|(d, _)| Some(*d) == tcx.lang_items().panic_impl()) {
+        roots.push((acx.entry_point, tcx.mk_args(&[])));
+    }
+    let mut rta = rupta::pre_analysis::rta::rta::RapidTypeAnalysis::new(&mut acx);
+    rta.extended = extended;
+    rta.analyze_from(&roots);
+    let sites = rta.dyn_sites();
+    eprintln!(
+        "verifopt: RTA ({}): {} reachable functions, {} dyn call sites, {:?}",
+        if extended { "extended" } else { "plain" },
+        rta.visited_functions.len(),
+        sites.len(),
+        rta.analysis_time
+    );
+    export(tcx, sites, shapes, &mut result);
+    result
+}
+
+/// RTA's / rupta's sites into the store's terms.
+fn export<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    sites: Vec<rupta::pre_analysis::rta::rta::RtaDynSite<'tcx>>,
+    shapes: &ShapeRegistry,
+    result: &mut RtaResult,
+) {
+    let hash = |args| hash_args(tcx, args, shapes);
+    // Through an Instance: rustc_public converts instances, not bare DefIds.
+    let stable = |def, args| {
+        let inst = rustc_internal::stable(Instance::new_raw(def, args));
+        (rustc_public::CrateDef::def_id(&inst.def), inst.args())
+    };
+    let mut unhashable = 0usize;
+    for site in sites {
+        let (caller, caller_args) = stable(site.caller, site.caller_args);
+        let key = (caller, site.bb, caller_args);
+        if let Some(why) = site.poisoned {
+            result.poisoned.insert(key, why);
+            continue;
+        }
+        let mut impls: Vec<(DefId, Option<GenericArgs>)> = Vec::new();
+        let mut exact: ExactTargets = Vec::new();
+        let mut ok = true;
+        for (def, args) in site.targets {
+            let d = stable(def, args).0;
+            if !impls.iter().any(|(i, _)| *i == d) {
+                impls.push((d, None));
+            }
+            match hash(args) {
+                Some(h) => exact.push((tcx.def_path_hash(def), Some(h))),
+                None => ok = false,
+            }
+        }
+        if !ok {
+            unhashable += 1;
+            result.poisoned.insert(key, "target args not hashable".to_string());
+            continue;
+        }
+        result.sites.insert(key, (impls, exact));
+    }
+    if unhashable > 0 {
+        eprintln!("verifopt: RTA: {unhashable} sites with unhashable target args keep their CHA candidates");
+    }
+}

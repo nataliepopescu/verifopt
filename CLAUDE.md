@@ -1353,6 +1353,12 @@ Gotchas hit doing it:
   arguments (`InterpPass::run` `extra_roots`); rupta takes a root list
   (`AnalysisContext::roots`). Unset / `own`: each starts where it does by
   itself (the published rows). Matrix: row suffix `_roots`.
+- **Serial timing pass (pinned Nov 21, for final numbers).** Builds now log
+  wall time, peak memory and the analysis phase per build
+  (`results/<example>/build_times.csv`; imix: `imix_baselines.txt`), with
+  the number of other builds running at the start. Everything measured so
+  far ran in parallel; for final numbers rebuild each benchmark x rung once,
+  one build at a time.
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

@@ -1336,6 +1336,23 @@ Gotchas hit doing it:
   reachability, RTA's set holds only if RTA saw every vtable creation
   (entry points neither models: signal / interrupt handlers) - say so in
   the evaluation.
+- **Fn-pointer calls modeled like RTA (future, Nov 21).** Where verifopt
+  answers an indirect call from its signature (unknown callee: "fn-pointer
+  call (not followed)" in `--ASSUMPTIONS--`), use RTA's rule instead: the
+  callee is any address-taken function (`ReifyFnPointer` /
+  `ClosureFnPointer` casts in reachable code, functions in constants and
+  statics) with a matching signature, each interpreted. Extended RTA already
+  collects these (`fnptr_sig_to_possible_targets`, address-taken roots);
+  same idea as §9 gap 4(b).
+- **Shared roots (Nov 21).** `VERIFOPT_ROOTS=shared` gives verifopt, RTA
+  and rupta the same roots (`rta.rs` `shared_roots`): `--entry-func`, else
+  std's `lang_start::<T>` and `main` (its own root: RTA and rupta give
+  `lang_start`'s `main: fn() -> T` parameter no value), plus the panic
+  handler (`panic_impl` lang item, when it has MIR). Verifopt interprets the
+  panic handler after its entry on the same context with any-valued
+  arguments (`InterpPass::run` `extra_roots`); rupta takes a root list
+  (`AnalysisContext::roots`). Unset / `own`: each starts where it does by
+  itself (the published rows). Matrix: row suffix `_roots`.
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

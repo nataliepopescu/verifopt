@@ -25,6 +25,9 @@
 //! published (Andersen; call-site sensitive, k = K, default 1 - contexts
 //! unioned per site) instead, from rupta's entry. Same export and store path;
 //! like the analysis, assumed sound.
+//!
+//! `VERIFOPT_ROOTS=shared` gives RTA, rupta and verifopt's own analysis the
+//! same roots (`shared_roots`); unset, each starts where it does by itself.
 
 extern crate rustc_interface;
 extern crate rustc_middle;
@@ -70,18 +73,45 @@ fn rupta_mode() -> Option<Option<u32>> {
     }
 }
 
+/// `VERIFOPT_ROOTS=shared`: every analysis (verifopt, RTA, rupta) starts from
+/// the same roots (`shared_roots`) instead of its own default - an even
+/// baseline. Unset / `own`: each its published default (RTA and rupta: `main`
+/// or --entry-func; verifopt: std's runtime entry). `VERIFOPT_RTA=ext` implies
+/// the shared roots.
+pub fn roots_shared() -> bool {
+    match std::env::var("VERIFOPT_ROOTS").as_deref() {
+        Ok("shared") => true,
+        Ok("") | Ok("own") | Err(_) => false,
+        Ok(v) => panic!("VERIFOPT_ROOTS={v:?}: expected shared or own"),
+    }
+}
+
+/// The panic handler (`panic_impl` lang item - the crate's `#[panic_handler]`
+/// or std's `begin_panic_handler`), when it has MIR: core reaches it only
+/// through a foreign declaration, so no analysis sees it from `main`.
+pub fn panic_root(tcx: TyCtxt<'_>) -> Option<rustc_span::def_id::DefId> {
+    tcx.lang_items().panic_impl().filter(|d| tcx.is_mir_available(*d))
+}
+
 /// `VERIFOPT_RTA=ext`: verifopt's extensions on (see the module docs).
 pub fn extended() -> bool {
     std::env::var_os("VERIFOPT_RTA").is_some_and(|v| v == "ext")
 }
 
-/// Extended mode's roots: std's `lang_start::<T>` and `main` (as for the analysis),
-/// plus the panic handler (`panic_impl`, reached from core only through a
-/// foreign declaration); `entry_func` alone for `#![no_main]` crates.
-fn roots_ext<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<(rustc_span::def_id::DefId, rustc_middle::ty::GenericArgsRef<'tcx>)> {
+/// The shared roots: with --entry-func that function, else std's
+/// `lang_start::<T>` and `main` (a root of its own: `lang_start` gets `main`
+/// as an `fn() -> T` parameter, which RTA and rupta give no value), else the
+/// analysis context's entry; plus the panic handler (`panic_root`).
+fn shared_roots<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    entry_func: &str,
+    entry_point: rustc_span::def_id::DefId,
+) -> Vec<(rustc_span::def_id::DefId, rustc_middle::ty::GenericArgsRef<'tcx>)> {
     let mut roots = Vec::new();
     let env = TypingEnv::fully_monomorphized();
-    if let Some((main_def, _)) = tcx.entry_fn(()) {
+    if !entry_func.is_empty() {
+        roots.push((entry_point, tcx.mk_args(&[])));
+    } else if let Some((main_def, _)) = tcx.entry_fn(()) {
         roots.push((main_def, tcx.mk_args(&[])));
         if let Some(start) = tcx.lang_items().start_fn() {
             let ret = tcx.instantiate_bound_regions_with_erased(tcx.fn_sig(main_def).instantiate_identity().output());
@@ -89,10 +119,10 @@ fn roots_ext<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<(rustc_span::def_id::DefId, rustc_m
                 roots.push((inst.def_id(), inst.args));
             }
         }
+    } else {
+        roots.push((entry_point, tcx.mk_args(&[])));
     }
-    if let Some(panic_impl) = tcx.lang_items().panic_impl()
-        && tcx.is_mir_available(panic_impl)
-    {
+    if let Some(panic_impl) = panic_root(tcx) {
         roots.push((panic_impl, tcx.mk_args(&[])));
     }
     roots
@@ -105,8 +135,18 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
         eprintln!("verifopt: RTA: no entry point; every site keeps its CHA candidates");
         return result;
     };
+    let shared = roots_shared() || extended();
+    // Own roots: where RTA / rupta start by themselves - their entry (`main`,
+    // or --entry-func).
+    let roots = if shared {
+        shared_roots(tcx, entry_func, acx.entry_point)
+    } else {
+        vec![(acx.entry_point, tcx.mk_args(&[]))]
+    };
+    let roots_name = if shared { "shared roots" } else { "own entry" };
     if let Some(mode) = rupta_mode() {
         use rupta::pta::PointerAnalysis;
+        acx.roots = roots;
         use rupta::pta::strategies::context_strategy::KCallSiteSensitive;
         let now = std::time::Instant::now();
         let (name, sites) = match mode {
@@ -124,30 +164,17 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
                 (format!("call-site sensitive, k={k}"), pta.dyn_sites())
             }
         };
-        eprintln!("verifopt: rupta ({name}): {} dyn call sites, {:?}", sites.len(), now.elapsed());
+        eprintln!("verifopt: rupta ({name}, {roots_name}): {} dyn call sites, {:?}", sites.len(), now.elapsed());
         export(tcx, sites, shapes, &mut result);
         return result;
     }
     let extended = extended();
-    // Plain RTA starts where rupta does: its entry (`main`, or --entry-func).
-    // Extended: verifopt's roots - with --entry-func that entry, else std's
-    // runtime around `main` - plus the panic handler.
-    let mut roots = Vec::new();
-    if extended {
-        roots = roots_ext(tcx);
-        if !entry_func.is_empty() {
-            roots.retain(|(d, _)| Some(*d) == tcx.lang_items().panic_impl());
-        }
-    }
-    if !entry_func.is_empty() || roots.iter().all(|(d, _)| Some(*d) == tcx.lang_items().panic_impl()) {
-        roots.push((acx.entry_point, tcx.mk_args(&[])));
-    }
     let mut rta = rupta::pre_analysis::rta::rta::RapidTypeAnalysis::new(&mut acx);
     rta.extended = extended;
     rta.analyze_from(&roots);
     let sites = rta.dyn_sites();
     eprintln!(
-        "verifopt: RTA ({}): {} reachable functions, {} dyn call sites, {:?}",
+        "verifopt: RTA ({}, {roots_name}): {} reachable functions, {} dyn call sites, {:?}",
         if extended { "extended" } else { "plain" },
         rta.visited_functions.len(),
         sites.len(),

@@ -14,7 +14,9 @@
 # (VERIFOPT_RTA=1, rupta's RTA as published, instead of the analysis) and rtax_K
 # rows (VERIFOPT_RTA=ext, with verifopt's extensions), ander_K / cs1_K rows
 # (VERIFOPT_RUPTA=ander / cs:1, rupta's pointer analyses as published) only
-# via ROWS. Rewrites are
+# via ROWS; a _roots suffix (before _canon) starts every analysis from the same
+# roots (VERIFOPT_ROOTS=shared: std's runtime around main + the panic handler).
+# Rewrites are
 # unguarded (the default). Every build compiles std from source (-Zbuild-std
 # via VERIFOPT_BUILD_STD): VFE needs it - with a prebuilt std it is unsound,
 # std reads vtables untyped - and all columns then use the same std. Configs:
@@ -82,6 +84,9 @@ build() {
       # a row name ending in _canon builds that row with --canonical
       local base=${row%_canon} canon=()
       [ "$base" != "$row" ] && canon=(--canonical)
+      # then _roots: every analysis starts from the shared roots (VERIFOPT_ROOTS=shared)
+      local nr=${base%_roots}
+      if [ "$nr" != "$base" ]; then base=$nr; export VERIFOPT_ROOTS=shared; else unset VERIFOPT_ROOTS; fi
       case $base in
         plain) cv "$cfg" "$row" --skip-analysis --skip-rewrite "${canon[@]}" ;;
         verifopt_k*) cv "$cfg" "$row" --max-candidates "${base#verifopt_k}" "${canon[@]}" ;;

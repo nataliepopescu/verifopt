@@ -752,6 +752,10 @@ impl<'a> InterpPass<'a> {
         ctxt: &mut Context,
         start_instance: Instance,
         runtime_main: Option<FnDef>,
+        // Further roots (VERIFOPT_ROOTS=shared: the panic handler), each
+        // interpreted after the start on the same context, with any value
+        // of each argument type.
+        extra_roots: &[Instance],
     ) -> Result<Option<Constraints>, Error> {
         *self.main_ctxt_ptr.borrow_mut() = Some(ctxt as *const Context as usize);
 
@@ -782,12 +786,36 @@ impl<'a> InterpPass<'a> {
         }
         ctxt.set_cstore_scope(&start_scope, entry_fn_cstore, None);
 
-        let result = self.visit_body(
+        let mut result = self.visit_body(
             ctxt,
             &mut call_stack,
             &start_scope,
             &self.get_body(&start_scope),
         );
+
+        for root in extra_roots {
+            let scope = (*root, GenericArgs(vec![]), Vec::new());
+            let body = self.get_body(&scope);
+            let mut cstore = ConstraintStore::new();
+            for (i, decl) in body.arg_locals().iter().enumerate() {
+                cstore.cmap.insert(
+                    MapKey::Var(Place { local: i + 1, projection: vec![] }),
+                    Box::new(MapValue::Constraints(self.any_value(&decl.ty))),
+                );
+            }
+            ctxt.set_cstore_scope(&scope, cstore, None);
+            let keys = self.key_stack.borrow().len();
+            self.key_stack.borrow_mut().push((scope.clone(), ArgSet::new(&[])));
+            let mut stack = vec![scope.clone()];
+            let r = self.visit_body(ctxt, &mut stack, &scope, &body);
+            self.key_stack.borrow_mut().truncate(keys);
+            eprintln!("verifopt: root {} interpreted ({})", root.name(), if r.is_ok() { "ok" } else { "stopped early" });
+            if let Err(e) = r
+                && result.is_ok()
+            {
+                result = Err(e);
+            }
+        }
 
         debug!(
             "TOTAL WALL CLOCK bb_visit={} elapsed_ms={:.3}",

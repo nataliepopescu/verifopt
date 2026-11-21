@@ -286,8 +286,20 @@ impl Callbacks for FsaCallbacks {
                 // in CHAmax-only mode, then every site RTA can give a complete
                 // instance list for takes RTA's set instead of CHA's.
                 let rta_mode = crate::rta::enabled();
+                // VERIFOPT_ROOTS=shared: the same roots as RTA / rupta get
+                // (rta.rs `shared_roots`): the analysis's own entry already is
+                // std's runtime around `main` (or --entry-func); the panic
+                // handler is added.
+                let extra_roots: Vec<rustc_public::mir::mono::Instance> = if crate::rta::roots_shared() {
+                    crate::rta::panic_root(tcx)
+                        .map(|d| rustc_internal::stable(rustc_middle::ty::Instance::mono(tcx, d)))
+                        .into_iter()
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let (mut targets, tags, cha, assumptions, mut unreached) =
-                    start_verifopt(self.options.clone(), compiled, cha_only || rta_mode, &assoc_ok, runtime_entry);
+                    start_verifopt(self.options.clone(), compiled, cha_only || rta_mode, &assoc_ok, runtime_entry, extra_roots);
                 let mut rta_exact = HashMap::new();
                 if rta_mode {
                     let rta = crate::rta::run(compiler, tcx, &self.options.entry_func, &SHAPES);

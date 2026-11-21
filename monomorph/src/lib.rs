@@ -52,6 +52,9 @@ pub fn start_verifopt(
     // there instead of at `main`, so the runtime's setup and cleanup around
     // `main` are analyzed too. `--entry-func` still starts where it says.
     runtime_entry: Option<(Instance, rustc_public::ty::FnDef)>,
+    // Roots interpreted after the entry on the same context
+    // (VERIFOPT_ROOTS=shared: the panic handler; rta.rs `shared_roots`).
+    extra_roots: Vec<Instance>,
 ) -> (
     HashMap<(DefId, usize, GenericArgs), (Span, Vec<(DefId, Option<GenericArgs>)>)>,
     HashMap<(DefId, usize, GenericArgs), TagPlan>,
@@ -197,7 +200,7 @@ pub fn start_verifopt(
     // did reach may be missing targets it never got to). So no site's FSA
     // result is trusted - every reached site falls back to its CHA set (a
     // sound bound), exactly as for a site depending on an incomplete scope.
-    let aborted = interp.run(&mut ctxt, entry_instance, runtime_main).err();
+    let aborted = interp.run(&mut ctxt, entry_instance, runtime_main, &extra_roots).err();
     if let Some(e) = &aborted {
         eprintln!(
             "warning: verifopt: the analysis stopped early ({e}); only the dispatch sites it \

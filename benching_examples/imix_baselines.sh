@@ -1,6 +1,6 @@
 # imix: analysis rungs x K (sizes only, no hardware). Run inside tock's shell-local.nix.
 # Usage: [PLUGIN_ROOT=..] imix_baselines.sh ROW...
-# ROW = plain | rung3_kK | verifopt_kK | rta_kK | rtax_kK | ander_kK | cs1_kK, optionally + _roots.
+# ROW = plain | rung3_kK | verifopt_kK | voco_kK | vofb_kK | rta_kK | rtax_kK | ander_kK | cs1_kK, optionally + _roots.
 # environment: the fork toolchain first on PATH, its lib on LD_LIBRARY_PATH, S=llvm-size
 export PATH="$HOME/.rustup/toolchains/rust-mono-rewrite/bin:$HOME/.rustup/toolchains/nightly-2026-01-13-x86_64-unknown-linux-gnu/bin:$HOME/.cargo/bin:$PATH"
 export LD_LIBRARY_PATH="$HOME/.rustup/toolchains/rust-mono-rewrite/lib:$LD_LIBRARY_PATH"
@@ -19,6 +19,8 @@ for row in "$@"; do
     plain) args=(--skip-analysis --skip-rewrite) ;;
     rung3_k*) env+=(VERIFOPT_CHA_ONLY=1); args=(--max-candidates $k) ;;
     verifopt_k*) args=(--max-candidates $k) ;;
+    voco_k*) env+=(VERIFOPT_COMPILED_ONLY=1); args=(--max-candidates $k) ;;
+    vofb_k*) env+=(VERIFOPT_FALLBACK=rta); args=(--max-candidates $k) ;;
     rta_k*) env+=(VERIFOPT_RTA=1); args=(--max-candidates $k) ;;
     rtax_k*) env+=(VERIFOPT_RTA=ext); args=(--max-candidates $k) ;;
     ander_k*) env+=(VERIFOPT_RUPTA=ander); args=(--max-candidates $k) ;;

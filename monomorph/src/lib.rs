@@ -55,6 +55,11 @@ pub fn start_verifopt(
     // Roots interpreted after the entry on the same context
     // (VERIFOPT_ROOTS=shared: the panic handler; rta.rs `shared_roots`).
     extra_roots: Vec<Instance>,
+    // VERIFOPT_COMPILED_ONLY / VERIFOPT_FALLBACK=rta (rewrite.rs): whether an
+    // instance is compiled, and RTA's candidates for an unknown receiver
+    // (InterpPass::is_compiled / rta_lookup).
+    is_compiled: Option<&dyn Fn(&Instance) -> Option<bool>>,
+    rta_lookup: Option<&dyn Fn(&DefId, &GenericArgs) -> Option<Vec<(DefId, Option<GenericArgs>, bool)>>>,
 ) -> (
     HashMap<(DefId, usize, GenericArgs), (Span, Vec<(DefId, Option<GenericArgs>)>)>,
     HashMap<(DefId, usize, GenericArgs), TagPlan>,
@@ -179,7 +184,9 @@ pub fn start_verifopt(
     debug!("\n\nINTERP PASS");
     let mut ctxt = Context::empty();
     crate::assumptions::reset();
-    let interp = InterpPass::new(&sigstore, &tstore, options.context_depth);
+    let mut interp = InterpPass::new(&sigstore, &tstore, options.context_depth);
+    interp.is_compiled = is_compiled;
+    interp.rta_lookup = rta_lookup;
 
     // CHAmax-only mode (the evaluation's "CHAmax everywhere" rung): no
     // interpretation; every compiled dispatch site gets its CHA candidates
@@ -212,6 +219,21 @@ pub fn start_verifopt(
     {
         let (c, i) = *interp.cha_expansions.borrow();
         eprintln!("verifopt: compiled-instance fallback: {c} candidate expansions into {i} instances");
+        if interp.is_compiled.is_some() {
+            let d = interp.uncompiled_dropped.borrow();
+            let show = |s: &HashSet<String>| s.iter().take(5).cloned().collect::<Vec<_>>().join("; ");
+            eprintln!(
+                "verifopt: compiled-instances filter: {} uncompiled candidates not simulated [{}], {} sites in uncompiled instances not recorded [{}]",
+                d.0.len(),
+                show(&d.0),
+                d.1.len(),
+                show(&d.1)
+            );
+        }
+        if interp.rta_lookup.is_some() {
+            let (s, c) = *interp.rta_fallbacks.borrow();
+            eprintln!("verifopt: fallback RTA in the analysis: {s} dispatches given RTA's set ({c} candidates)");
+        }
     }
     let incomplete = &interp.incomplete.borrow();
     let confirmed: HashMap<Span, bool> = interp

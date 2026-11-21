@@ -302,9 +302,84 @@ impl Callbacks for FsaCallbacks {
                 } else {
                     Vec::new()
                 };
-                let (mut targets, tags, cha, assumptions, mut unreached) =
-                    start_verifopt(self.options.clone(), compiled, cha_only || rta_mode, &assoc_ok, runtime_entry, extra_roots);
+                // VERIFOPT_COMPILED_ONLY=1 (implied by VERIFOPT_FALLBACK=rta): the
+                // analysis drops dispatch candidates and sites in instances
+                // nothing compiles (chamax::compiled_instance_set; off when a
+                // crate has no instance manifest).
+                let analysis_runs = !cha_only && !rta_mode;
+                let fallback_rta = crate::rta::fallback_rta();
+                let compiled_set = if analysis_runs && (fallback_rta || std::env::var_os("VERIFOPT_COMPILED_ONLY").is_some()) {
+                    crate::chamax::compiled_instance_set(tcx, &SHAPES)
+                } else {
+                    None
+                };
+                let is_compiled = |i: &rustc_public::mir::mono::Instance| -> Option<bool> {
+                    let set = compiled_set.as_ref()?;
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let inst = rustc_internal::internal(tcx, i.clone());
+                        let args = hash_args(tcx, inst.args, &SHAPES)?;
+                        Some(set.contains(&(tcx.def_path_hash(inst.def_id()), Some(args))))
+                    }))
+                    .ok()
+                    .flatten()
+                };
+                // VERIFOPT_FALLBACK=rta: extended RTA from the shared roots, run
+                // first; inside the analysis it replaces CHA at unknown receivers
+                // (rta::lookup), after it at sites left at CHA or not reached.
+                let (fallback_sites, rta_types) = if analysis_runs && fallback_rta {
+                    let (r, t) = crate::rta::run_fallback(compiler, tcx, &self.options.entry_func, &SHAPES);
+                    (Some(r), t)
+                } else {
+                    (None, HashMap::new())
+                };
+                let lookup_cache: std::cell::RefCell<HashMap<(DefId, rustc_public::ty::GenericArgs), Option<Vec<(DefId, Option<rustc_public::ty::GenericArgs>, bool)>>>> =
+                    Default::default();
+                let rta_lookup = |m: &DefId, g: &rustc_public::ty::GenericArgs| {
+                    if let Some(hit) = lookup_cache.borrow().get(&(*m, g.clone())) {
+                        return hit.clone();
+                    }
+                    let r = crate::rta::lookup(tcx, &rta_types, m, g);
+                    lookup_cache.borrow_mut().insert((*m, g.clone()), r.clone());
+                    r
+                };
+                let (mut targets, tags, cha, assumptions, mut unreached) = start_verifopt(
+                    self.options.clone(),
+                    compiled,
+                    cha_only || rta_mode,
+                    &assoc_ok,
+                    runtime_entry,
+                    extra_roots,
+                    compiled_set.is_some().then_some(&is_compiled as &dyn Fn(&rustc_public::mir::mono::Instance) -> Option<bool>),
+                    fallback_sites.is_some().then_some(
+                        &rta_lookup as &dyn Fn(&DefId, &rustc_public::ty::GenericArgs) -> Option<Vec<(DefId, Option<rustc_public::ty::GenericArgs>, bool)>>,
+                    ),
+                );
                 let mut rta_exact = HashMap::new();
+                // After the analysis: a site it left at CHA (its functions are
+                // CHA's), never reached, or gave exactly RTA's functions takes
+                // RTA's exact instances - complete, so 1..=K of them are rewritten
+                // as `single exact` / `pointers exact` (rta_exact below). A site
+                // where the analysis is narrower (or knows targets RTA doesn't)
+                // keeps the analysis's set.
+                if let Some(fb) = fallback_sites {
+                    let fns = |v: &[(DefId, Option<rustc_public::ty::GenericArgs>)]| -> std::collections::HashSet<DefId> {
+                        v.iter().map(|(d, _)| *d).collect()
+                    };
+                    let mut taken = 0usize;
+                    for (key, (impls, exact)) in fb.sites {
+                        let Some((span, mine)) = targets.get(&key) else { continue };
+                        let mine = fns(mine);
+                        let at_cha = cha.get(&key).is_some_and(|(_, c)| fns(c) == mine);
+                        if unreached.contains(&key) || at_cha || mine == fns(&impls) {
+                            let span = span.clone();
+                            targets.insert(key.clone(), (span, impls));
+                            unreached.remove(&key);
+                            rta_exact.insert(key, exact);
+                            taken += 1;
+                        }
+                    }
+                    eprintln!("verifopt: fallback RTA: {taken} sites take RTA's exact instances (left at CHA, not reached, or equal)");
+                }
                 if rta_mode {
                     let rta = crate::rta::run(compiler, tcx, &self.options.entry_func, &SHAPES);
                     let (mut used, mut not_compiled) = (0usize, 0usize);

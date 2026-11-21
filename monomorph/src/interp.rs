@@ -419,6 +419,24 @@ pub struct InterpPass<'a> {
     compiled_by_def: RefCell<HashMap<DefId, Vec<GenericArgs>>>,
     /// (candidates expanded, instances simulated in their place).
     pub cha_expansions: RefCell<(usize, usize)>,
+    /// VERIFOPT_COMPILED_ONLY: whether an instance is in the program's
+    /// compiled set (chamax::compiled_instance_set) - Some(false) only when
+    /// it surely isn't; None when unknown (no complete set, unhashable args).
+    /// Uncompiled dispatch candidates aren't simulated and sites in
+    /// uncompiled instances aren't recorded: a vtable can only point at a
+    /// compiled instance, and nothing runs code that isn't compiled.
+    pub is_compiled: Option<&'a dyn Fn(&Instance) -> Option<bool>>,
+    /// Uncompiled instances dropped (candidates, sites), by name, once each.
+    pub uncompiled_dropped: RefCell<(HashSet<String>, HashSet<String>)>,
+    /// VERIFOPT_FALLBACK=rta: for a dispatch's method and generic args, RTA's
+    /// exact instances (as simulate_static_calls takes candidates: impl
+    /// methods and default methods with their instance args, closures with
+    /// theirs) - None when RTA didn't see the receiver's `dyn` type or can't
+    /// list it completely. Used where the analysis's own set is empty or
+    /// CHA's (interp_virtual_call). The bool: the candidate is a closure.
+    pub rta_lookup: Option<&'a dyn Fn(&DefId, &GenericArgs) -> Option<Vec<(DefId, Option<GenericArgs>, bool)>>>,
+    /// (sites given RTA's set, candidates simulated from it).
+    pub rta_fallbacks: RefCell<(usize, usize)>,
     /// Memory diagnostics (VERIFOPT_CACHE_SIZES): one entry per active
     /// candidate simulation (simulate_static_calls), outermost first - the
     /// dispatching function, candidate index, candidate count, and the
@@ -541,6 +559,10 @@ impl<'a> InterpPass<'a> {
             active_walks: HashMap::new().into(),
             compiled_by_def: HashMap::new().into(),
             cha_expansions: RefCell::new((0, 0)),
+            is_compiled: None,
+            uncompiled_dropped: RefCell::new((HashSet::new(), HashSet::new())),
+            rta_lookup: None,
+            rta_fallbacks: RefCell::new((0, 0)),
             sim_levels: RefCell::new(Vec::new()),
             wto_templates: HashMap::new().into(),
             //param_summaries: HashMap::new().into(),
@@ -4196,6 +4218,41 @@ impl<'a> InterpPass<'a> {
             assoc_fn_impls_fsa = assoc_fn_impls_cha.clone();
         }
 
+        // VERIFOPT_FALLBACK=rta: where the analysis's set is empty or CHA's
+        // own (an unknown `dyn` receiver gives CHA's impls), RTA's exact
+        // instances instead - the types whose vtable for the trait some
+        // reachable code creates, closures included (CHA lists none). The
+        // site is recorded with RTA's functions (impl methods without args:
+        // recorded args mean the Self ADT's, not an instance's).
+        let mut rta_candidates: Option<Vec<(DefId, Option<GenericArgs>, bool)>> = None;
+        if let Some(lookup) = self.rta_lookup {
+            let fns = |v: &[(DefId, Option<GenericArgs>)]| v.iter().map(|(d, _)| *d).collect::<HashSet<DefId>>();
+            if (fsa_empty || fns(&assoc_fn_impls_fsa) == fns(&assoc_fn_impls_cha))
+                && let Some(list) = lookup(&fndef.0, genargs)
+            {
+                let mut recorded: Vec<(DefId, Option<GenericArgs>)> = Vec::new();
+                for (d, a, closure) in &list {
+                    let r = if *closure { (*d, a.clone()) } else { (*d, None) };
+                    if !recorded.contains(&r) {
+                        recorded.push(r);
+                    }
+                }
+                let mut f = self.rta_fallbacks.borrow_mut();
+                f.0 += 1;
+                f.1 += list.len();
+                assoc_fn_impls_fsa = recorded;
+                rta_candidates = Some(list);
+            }
+        }
+
+        // VERIFOPT_COMPILED_ONLY: a site in an instance nothing compiles is
+        // never executed - not recorded (the analysis can reach one through
+        // made-up generic args at an unknown receiver).
+        let site_compiled = self.is_compiled.is_none_or(|c| c(&caller_scope.0) != Some(false));
+        if !site_compiled {
+            self.uncompiled_dropped.borrow_mut().1.insert(format!("{}@bb{bb}", caller_scope.0.name()));
+        }
+
         // Log CHA vs FSA diffs
         if assoc_fn_impls_cha != assoc_fn_impls_fsa {
             debug!(
@@ -4217,6 +4274,7 @@ impl<'a> InterpPass<'a> {
             );
         }
 
+        if site_compiled {
         self.dispatch_cha
             .borrow_mut()
             .entry(key.clone())
@@ -4235,6 +4293,7 @@ impl<'a> InterpPass<'a> {
                     entry.1.push(f.clone());
                 }
             }
+        }
         }
 
         {
@@ -4302,24 +4361,54 @@ impl<'a> InterpPass<'a> {
         // a CHA fallback, or FSA's own CHA-sized set where the receiver was
         // an unknown `dyn` (get_cha_defids_for_object_args): both list bare
         // impl fns.
-        let to_simulate = self.expand_cha_candidates(&assoc_fn_impls_fsa, &fndef.0);
+        let to_simulate: Vec<(DefId, Option<GenericArgs>, bool)> = match &rta_candidates {
+            Some(list) => list.clone(),
+            None => self
+                .expand_cha_candidates(&assoc_fn_impls_fsa, &fndef.0)
+                .into_iter()
+                .map(|(d, a)| (d, a, is_closure))
+                .collect(),
+        };
         let _ = fsa_empty;
 
         let mut touched_scopes: Vec<(VOID, u64)> = Vec::new();
         let frame = crate::write_log::push(operand_places(args), caller_scope);
-        let result = self.simulate_static_calls(
-            term_span,
-            ctxt,
-            call_stack,
-            caller_scope,
-            local_decls,
-            to_simulate,
-            genargs,
-            args,
-            is_closure,
-            &fndef.0,
-            &mut touched_scopes,
-        );
+        // RTA's set at a `dyn Fn*` site can mix closures with explicit impls
+        // (`<Box<F> as Fn>`); simulate_static_calls takes one kind per call,
+        // so the closures go in a second call and the results are merged (the
+        // second starts from the first's merged context: a superset, sound).
+        let (closures, others): (Vec<_>, Vec<_>) = to_simulate.into_iter().partition(|(_, _, closure)| *closure);
+        let strip = |v: Vec<(DefId, Option<GenericArgs>, bool)>| v.into_iter().map(|(d, a, _)| (d, a)).collect::<Vec<_>>();
+        let (closures, others) = (strip(closures), strip(others));
+        let mut parts: Vec<Option<Constraints>> = Vec::new();
+        let mut result = Ok(None);
+        for (group, closure_group) in [(others, false), (closures, true)] {
+            if group.is_empty() {
+                continue;
+            }
+            match self.simulate_static_calls(
+                term_span,
+                ctxt,
+                call_stack,
+                caller_scope,
+                local_decls,
+                group,
+                genargs,
+                args,
+                closure_group,
+                &fndef.0,
+                &mut touched_scopes,
+            ) {
+                Ok(r) => parts.push(r),
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
+        }
+        if result.is_ok() {
+            result = if parts.len() == 1 { Ok(parts.pop().unwrap()) } else { self.merge_results_and_ret(&mut parts, caller_scope) };
+        }
 
         // Only cache on success - an `Err` (e.g. a caught-and-skipped
         // candidate panic bubbling up, or `SummaryImprecise`) shouldn't be
@@ -5449,6 +5538,17 @@ impl<'a> InterpPass<'a> {
                         ),
                         _ => (false, instance_),
                     };
+                    // VERIFOPT_COMPILED_ONLY: an instance nothing compiles
+                    // can't be in a vtable - not a target. Closures aren't
+                    // checked: their instance args are assembled here from
+                    // the closure's and the method's, unlike the manifests'.
+                    if !is_closure
+                        && let Some(is_compiled) = self.is_compiled
+                        && is_compiled(&instance) == Some(false)
+                    {
+                        self.uncompiled_dropped.borrow_mut().0.insert(instance.name());
+                        return Ok(());
+                    }
                     let callee_scope = find_active_recursive_scope(call_stack, &instance, &genargs)
                         .unwrap_or_else(|| {
                             (

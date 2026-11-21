@@ -93,6 +93,17 @@ pub fn panic_root(tcx: TyCtxt<'_>) -> Option<rustc_span::def_id::DefId> {
     tcx.lang_items().panic_impl().filter(|d| tcx.is_mir_available(*d))
 }
 
+/// `VERIFOPT_FALLBACK=rta`: verifopt's analysis falls back to (extended,
+/// shared-roots) RTA's sets before CHA (rewrite.rs; implies
+/// VERIFOPT_COMPILED_ONLY). Unset / `cha`: CHA, as before.
+pub fn fallback_rta() -> bool {
+    match std::env::var("VERIFOPT_FALLBACK").as_deref() {
+        Ok("rta") => true,
+        Ok("") | Ok("cha") | Err(_) => false,
+        Ok(v) => panic!("VERIFOPT_FALLBACK={v:?}: expected rta or cha"),
+    }
+}
+
 /// `VERIFOPT_RTA=ext`: verifopt's extensions on (see the module docs).
 pub fn extended() -> bool {
     std::env::var_os("VERIFOPT_RTA").is_some_and(|v| v == "ext")
@@ -182,6 +193,88 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
     );
     export(tcx, sites, shapes, &mut result);
     result
+}
+
+/// RTA's concrete types per `dyn` type (auto traits stripped, regions
+/// erased): the VERIFOPT_FALLBACK=rta lookup's table.
+pub type DynTypes<'tcx> = HashMap<rustc_middle::ty::Ty<'tcx>, Vec<rustc_middle::ty::Ty<'tcx>>>;
+
+/// The analysis's fallback RTA (VERIFOPT_FALLBACK=rta): extended RTA from the
+/// shared roots, whatever VERIFOPT_RTA / VERIFOPT_ROOTS say - its per-site
+/// exact instances (for sites the analysis leaves at CHA or never reaches)
+/// and its concrete types per `dyn` type (for unknown receivers inside the
+/// analysis, `lookup`).
+pub fn run_fallback<'tcx>(
+    compiler: &Compiler,
+    tcx: TyCtxt<'tcx>,
+    entry_func: &str,
+    shapes: &ShapeRegistry,
+) -> (RtaResult, DynTypes<'tcx>) {
+    let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
+    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new() };
+    let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
+        eprintln!("verifopt: fallback RTA: no entry point; the fallback stays CHA");
+        return (result, HashMap::new());
+    };
+    let roots = shared_roots(tcx, entry_func, acx.entry_point);
+    let mut rta = rupta::pre_analysis::rta::rta::RapidTypeAnalysis::new(&mut acx);
+    rta.extended = true;
+    rta.analyze_from(&roots);
+    let sites = rta.dyn_sites();
+    let types: DynTypes<'tcx> = rta
+        .dynamic_to_possible_concrete_types
+        .iter()
+        .map(|(d, cs)| (*d, cs.iter().copied().collect()))
+        .collect();
+    eprintln!(
+        "verifopt: fallback RTA (extended, shared roots): {} reachable functions, {} dyn call sites, {} dyn types, {:?}",
+        rta.visited_functions.len(),
+        sites.len(),
+        types.len(),
+        rta.analysis_time
+    );
+    export(tcx, sites, shapes, &mut result);
+    (result, types)
+}
+
+/// For a dispatch (the trait method and the call's generic args, `Self` the
+/// `dyn` type), RTA's exact instances as simulate_static_calls takes
+/// candidates: (function, its instance args, is a closure). None when RTA
+/// never saw that `dyn` type or one of its types' vtable slot isn't a plain
+/// item (a fn item or fn pointer as `dyn Fn`, a shim) - the caller keeps CHA.
+pub fn lookup<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    types: &DynTypes<'tcx>,
+    method: &DefId,
+    genargs: &GenericArgs,
+) -> Option<Vec<(DefId, Option<GenericArgs>, bool)>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let method = rustc_internal::internal(tcx, *method);
+        let args = rustc_internal::internal(tcx, genargs);
+        let self_ty = args.types().next()?;
+        let dyn_ty =
+            rupta::util::type_util::strip_auto_traits(tcx, tcx.erase_and_anonymize_regions(self_ty));
+        let concretes = types.get(&dyn_ty)?;
+        let env = TypingEnv::fully_monomorphized();
+        let mut out = Vec::new();
+        for c in concretes {
+            let mut replaced = args.to_vec();
+            replaced[0] = (*c).into();
+            let inst = Instance::expect_resolve_for_vtable(tcx, env, method, tcx.mk_args(&replaced), rustc_span::DUMMY_SP);
+            if !matches!(inst.def, rustc_middle::ty::InstanceKind::Item(_)) {
+                return None;
+            }
+            let closure = tcx.is_closure_like(inst.def_id());
+            let st = rustc_internal::stable(inst);
+            let entry = (rustc_public::CrateDef::def_id(&st.def), Some(st.args()), closure);
+            if !out.contains(&entry) {
+                out.push(entry);
+            }
+        }
+        Some(out)
+    }))
+    .ok()
+    .flatten()
 }
 
 /// RTA's / rupta's sites into the store's terms.

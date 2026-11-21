@@ -115,19 +115,8 @@ fn max_listed_instances() -> usize {
     max_candidates().max(4)
 }
 
-/// Computes CHAmax for every site in `cha`. Must run *after* the store has
-/// been written: it first makes rustc monomorphize (and partition) this crate
-/// - which is what writes this crate's own manifest - and the modified
-/// partitioning reads the store to account for the rewrite's new calls. The
-/// query's result is cached, so codegen reuses it rather than redoing it.
-pub fn compute<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    fsa: &HashMap<Key, (Span, Vec<(DefId, Option<GenericArgs>)>)>,
-    cha: &HashMap<Key, (Span, Vec<(DefId, Option<GenericArgs>)>)>,
-) -> (HashMap<Key, ChaMax>, Vec<(DefPathHash, rustc_verifopt::ArgShape)>) {
-    let _ = tcx.collect_and_partition_mono_items(());
-
-    // Every crate in this program: stable crate id -> (name, loaded from sysroot?)
+/// Every crate in this program: stable crate id -> (name, loaded from sysroot?).
+fn program_crates(tcx: TyCtxt<'_>) -> HashMap<u64, (String, bool)> {
     let sysroots: Vec<std::path::PathBuf> =
         tcx.sess.opts.sysroot.all_paths().map(|p| p.to_path_buf()).collect();
     let mut program: HashMap<u64, (String, bool)> = HashMap::new();
@@ -146,6 +135,78 @@ pub fn compute<'tcx>(
         .unwrap_or(false);
         program.insert(tcx.stable_crate_id(cnum).as_u64(), (tcx.crate_name(cnum).to_string(), from_sysroot));
     }
+    program
+}
+
+/// An instance as the manifests record it: function, generic-arg hashes
+/// (None: unhashable args).
+pub type InstanceHash = (DefPathHash, Option<Vec<DefPathHash>>);
+
+/// The program's compiled instances, for the analysis's compiled-instances
+/// filter (VERIFOPT_COMPILED_ONLY): every other crate's instance manifest -
+/// its compiled trait-method / default-method / closure instances (what a
+/// vtable can point at) and every instance with a dynamic dispatch in its
+/// body (where a site can be) - plus this crate's own mono items (its
+/// manifest is only written when it's compiled, after the analysis). None
+/// when a crate of the program has no manifest (a precompiled std, a crate
+/// built outside cargo-verifopt): the set isn't complete then, and nothing
+/// may be dropped for not being in it.
+pub fn compiled_instance_set(
+    tcx: TyCtxt<'_>,
+    shapes: &rustc_verifopt::ShapeRegistry,
+) -> Option<HashSet<InstanceHash>> {
+    let program = program_crates(tcx);
+    let local = tcx.stable_crate_id(LOCAL_CRATE).as_u64();
+    let mut set: HashSet<InstanceHash> = HashSet::new();
+    let mut covered: HashSet<u64> = HashSet::new();
+    for entry in std::fs::read_dir(rustc_verifopt::manifest_dir()).ok()?.flatten() {
+        let Ok(json) = std::fs::read_to_string(entry.path()) else { continue };
+        let Ok(manifest) = rustc_verifopt::InstanceManifest::from_json(&json) else { continue };
+        if manifest.crate_id == local || !program.contains_key(&manifest.crate_id) {
+            continue;
+        }
+        covered.insert(manifest.crate_id);
+        set.extend(manifest.instances);
+        set.extend(manifest.dispatchers);
+    }
+    let missing: Vec<&str> = program
+        .iter()
+        .filter(|(id, _)| **id != local && !covered.contains(*id))
+        .map(|(_, (name, _))| name.as_str())
+        .collect();
+    if !missing.is_empty() {
+        eprintln!(
+            "verifopt: compiled-instances filter off: no instance manifest for {} crate(s) ({}{})",
+            missing.len(),
+            missing.iter().take(5).copied().collect::<Vec<_>>().join(", "),
+            if missing.len() > 5 { ", ..." } else { "" }
+        );
+        return None;
+    }
+    use rustc_middle::mir::mono::MonoItem;
+    for cgu in tcx.collect_and_partition_mono_items(()).codegen_units {
+        for (item, _) in cgu.items() {
+            if let MonoItem::Fn(instance) = item {
+                let hash = tcx.def_path_hash(instance.def_id());
+                set.insert((hash, rustc_verifopt::hash_args(tcx, instance.args, shapes)));
+            }
+        }
+    }
+    Some(set)
+}
+
+/// Computes CHAmax for every site in `cha`. Must run *after* the store has
+/// been written: it first makes rustc monomorphize (and partition) this crate
+/// - which is what writes this crate's own manifest - and the modified
+/// partitioning reads the store to account for the rewrite's new calls. The
+/// query's result is cached, so codegen reuses it rather than redoing it.
+pub fn compute<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    fsa: &HashMap<Key, (Span, Vec<(DefId, Option<GenericArgs>)>)>,
+    cha: &HashMap<Key, (Span, Vec<(DefId, Option<GenericArgs>)>)>,
+) -> (HashMap<Key, ChaMax>, Vec<(DefPathHash, rustc_verifopt::ArgShape)>) {
+    let _ = tcx.collect_and_partition_mono_items(());
+    let program = program_crates(tcx);
 
     // Union of this program's manifests: function -> its compiled instances' args.
     let mut instances: HashMap<DefPathHash, HashSet<Option<Vec<DefPathHash>>>> = HashMap::new();

@@ -376,6 +376,12 @@ pub fn run_example(name: &str, expectation: Expectation) {
                 not_count,
                 sites,
             };
+            // VERIFOPT_TEST_CALLS_ONLY=1: skip the golden comparisons (stats,
+            // MIR) and check only that the rewritten program makes the
+            // original program's calls - for trying an analysis setting the
+            // goldens weren't recorded with (e.g. VERIFOPT_FALLBACK=rta).
+            let calls_only = std::env::var_os("VERIFOPT_TEST_CALLS_ONLY").is_some();
+            if !calls_only {
             assert_eq!(
                 actual, expected,
                 "'{name}' dispatch results changed. If this is an intended \
@@ -408,6 +414,7 @@ pub fn run_example(name: &str, expectation: Expectation) {
                  improvement/fix, review the diff above, then re-bless with:\n\n    \
                  BLESS_GOLDEN=1 cargo test --test dispatch_examples -- {name}"
             );
+            }
 
             if !skip_calls {
                 assert_eq!(

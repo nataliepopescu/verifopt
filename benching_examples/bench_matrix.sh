@@ -14,7 +14,9 @@
 # (VERIFOPT_RTA=1, rupta's RTA as published, instead of the analysis) and rtax_K
 # rows (VERIFOPT_RTA=ext, with verifopt's extensions), ander_K / cs1_K rows
 # (VERIFOPT_RUPTA=ander / cs:1, rupta's pointer analyses as published) only
-# via ROWS; a _roots suffix (before _canon) starts every analysis from the same
+# vofb_K rows (verifopt with VERIFOPT_FALLBACK=rta: extended RTA's sets before
+# CHA, and the compiled-instances filter) and voco_K (VERIFOPT_COMPILED_ONLY=1,
+# the filter alone) via ROWS; a _roots suffix (before _canon) starts every analysis from the same
 # roots (VERIFOPT_ROOTS=shared: std's runtime around main + the panic handler).
 # Rewrites are
 # unguarded (the default). Every build compiles std from source (-Zbuild-std
@@ -105,6 +107,8 @@ build() {
         plain) cv "$cfg" "$row" --skip-analysis --skip-rewrite "${canon[@]}" ;;
         verifopt_k*) cv "$cfg" "$row" --max-candidates "${base#verifopt_k}" "${canon[@]}" ;;
         rung3_k*) VERIFOPT_CHA_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#rung3_k}" "${canon[@]}" ;;
+        vofb_k*) VERIFOPT_FALLBACK=rta cv "$cfg" "$row" --max-candidates "${base#vofb_k}" "${canon[@]}" ;;
+        voco_k*) VERIFOPT_COMPILED_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#voco_k}" "${canon[@]}" ;;
         rta_k*) VERIFOPT_RTA=1 cv "$cfg" "$row" --max-candidates "${base#rta_k}" "${canon[@]}" ;;
         rtax_k*) VERIFOPT_RTA=ext cv "$cfg" "$row" --max-candidates "${base#rtax_k}" "${canon[@]}" ;;
         ander_k*) VERIFOPT_RUPTA=ander cv "$cfg" "$row" --max-candidates "${base#ander_k}" "${canon[@]}" ;;

@@ -1314,28 +1314,36 @@ Gotchas hit doing it:
   builds a vtable for that exact `dyn Fn` type (instance manifests' vtable
   lists, VTmax - RTA's criterion), interpreted with any-valued captures.
   Seen in the Morphic ports (primes_iter's `filter` / `is_prime`).
-- **Only compiled instances (pinned Nov 21, ~half a day).** At an unknown
-  receiver the analysis interprets CHA candidates with made-up args, e.g.
-  `<Exclusive<F> as Fn>::call` with `F = dyn Fn(..)`, an instance nothing
-  compiles - and records its sites (why verifopt lists one site more than
-  the other rungs on twovariant / visitor: 93 / 103 vs 92 / 102). Fix: drop
-  any dispatch candidate (and any recorded site) whose exact instance isn't
-  in the compiled-instance set (`chamax::compiled_instances` / the instance
-  manifests); sound because a vtable can only point at a compiled instance
-  and the analysis reads the same optimized MIR codegen compiles. Only when
-  the set is complete (every crate wrote a manifest - build-std); off
-  otherwise, as CHAmax's "incomplete". Likely shrinks ripgrep's analysis.
-- **RTA before CHA as the fallback (pinned Nov 21, ~1 day).** Run extended
-  RTA (`VERIFOPT_RTA=ext`'s analysis, 0.2 s on the benchmarks) before the
-  interpreter and use its exact instances per `dyn` type (a) inside the
-  analysis for an unknown receiver of `dyn T` instead of CHA's impls (gives
-  `dyn Fn` closures / fn items - the item above), (b) after it for sites not
-  reached or equal to CHA, intersected with CHAmax. Order: verifopt's set,
-  else RTA's if RTA saw the `dyn` type, else CHA; always within compiled
-  instances. Changes the assumption behind the fallback: CHA needs no
-  reachability, RTA's set holds only if RTA saw every vtable creation
-  (entry points neither models: signal / interrupt handlers) - say so in
-  the evaluation.
+- **Compiled-instances filter and RTA fallback - done Nov 21** (opt-in;
+  plugin `chamax::compiled_instance_set`, `InterpPass::is_compiled` /
+  `rta_lookup`, `rta::run_fallback` / `rta::lookup`, overlay in
+  `rewrite.rs`). `VERIFOPT_COMPILED_ONLY=1`: dispatch candidates (not
+  closures) and sites in instances nothing compiles are dropped - the set is
+  every other crate's instance manifest (`instances` + `dispatchers`) plus
+  this crate's mono items; off when a crate has no manifest. Sound: a vtable
+  can only point at a compiled instance, the analysis reads the MIR codegen
+  compiles. Removes verifopt's extra sites (twovariant / visitor 93 / 103 ->
+  92 / 102, the `<Exclusive<dyn Fn> as Fn>::call` instance; imix 721 ->
+  675). `VERIFOPT_FALLBACK=rta` (implies the filter): extended RTA from the
+  shared roots runs first; (a) inside the analysis, where the set is empty
+  or CHA's (by function set) and RTA saw the receiver's `dyn` type, RTA's
+  exact instances are simulated (closures in a second simulate call) and
+  RTA's functions recorded (impl methods without args); (b) after it, sites
+  left at CHA, not reached, or equal to RTA's functions take RTA's exact
+  instances (`single exact` / `pointers exact`, as in the RTA mode); a
+  narrower verifopt set wins. Results (K=1, timings serial): twovariant
+  narrower 5 -> 36, not reached 60 -> 36, rewrites 2 -> 9 (RTA ext's 7 +
+  verifopt's 2), analysis 969 -> 138 s, peak 6.2 -> 1.3 GB; visitor 2 -> 9
+  rewrites, 845 -> 520 s; imix narrower 11 -> 235, 515 -> 550 rewrites,
+  `.text` 160,312 -> 160,132, 199 -> 73 s. All builds = plain (twovariant,
+  visitor). Fixtures: switches off unchanged; with the fallback 64/66 make
+  the original calls (`VERIFOPT_TEST_CALLS_ONLY=1` in the harness: only the
+  calls check) - the 2 that don't (`memo_widened_reuse`,
+  `write_ref_in_field`) fail the same without it; 6 more differ from their
+  goldens in sets only. Matrix / imix rows `voco_kK`, `vofb_kK`. Changes
+  the fallback's assumption: RTA's set holds only if RTA saw every vtable
+  creation (entry points neither models: signal / interrupt handlers).
+  Open: make the fallback the default.
 - **Fn-pointer calls modeled like RTA (future, Nov 21).** Where verifopt
   answers an indirect call from its signature (unknown callee: "fn-pointer
   call (not followed)" in `--ASSUMPTIONS--`), use RTA's rule instead: the

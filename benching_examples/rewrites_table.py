@@ -16,6 +16,7 @@ if os.environ.get("RW_TEXT"):
         m = re.search(r"\| (\S+) \| rc 0 \|.*\| text (\d+) \|", line)
         if m: texts[m.group(1)] = m.group(2)
 rungs = [("rung3", "Rung 3 (CHAmax everywhere)"), ("verifopt", "verifopt"),
+         ("voco", "verifopt, compiled instances only"), ("vofb", "verifopt, RTA fallback"),
          ("rta", "RTA as published"), ("rtax", "RTA, verifopt's additions"),
          ("ander", "rupta Andersen"), ("cs1", "rupta call-site sensitive, k=1")]
 checks = {}

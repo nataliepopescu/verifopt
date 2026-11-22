@@ -84,17 +84,34 @@ if len(sys.argv) > 4:
             return None
     fns = lambda block, tag: set(re.findall(r"(?:\[|, )\(DefId \{ id: (\d+)", re.search(rf"^{tag} \(\d+\): (.*)$", block, re.M).group(1)))
     out_rows = []
-    def add(order, label, counts, roots="both"):
+    # Final sets (f_*): every site at the set it ends up with. Verifopt's
+    # rows: its own set where reached, else the CHA list it falls back to (the
+    # stats' FSA line holds it). RTA / rupta: own set where reached; an
+    # unreached site stays the dyn call ("dynamic"). CHA / CHAmax: as n_*.
+    # Counters keyed by the exact number of target functions (ints) or by
+    # "na" / "unreached" / "dynamic"; the CSV gets the buckets and, for the
+    # charts, the exact distribution ("n:sites;..." in n_dist / f_dist).
+    def add(order, label, counts, roots="both", final=None):
+        final = final if final is not None else counts
+        def bucketed(c):
+            out = collections.Counter()
+            for k, v in c.items():
+                out[bucket(k) if isinstance(k, int) else k] += v
+            return out
+        dist = lambda c: ";".join(f"{k}:{c[k]}" for k in sorted(k for k in c if isinstance(k, int)))
+        bc, bf = bucketed(counts), bucketed(final)
         out_rows.append(dict(order=order, analysis=label, roots=roots, sites=sum(counts.values()),
-                             **{f"n_{b}": counts[b] for b in buckets + ["na", "unreached"]}))
+                             **{f"n_{b}": bc[b] for b in buckets + ["na", "unreached"]},
+                             **{f"f_{b}": bf[b] for b in buckets + ["na", "dynamic"]},
+                             n_dist=dist(counts), f_dist=dist(final)))
     ref = blocks("rung3_k1")
     if ref:
-        c = collections.Counter(bucket(len(fns(b, "CHA"))) for b in ref)
+        c = collections.Counter(len(fns(b, "CHA")) for b in ref)
         add(0, "CHA (every impl)", c)
         c = collections.Counter()
         for b in ref:
             m = re.search(r"^CHAmax \((n/a|\d+)[^)]*\): (.*)$", b, re.M)
-            c["na" if m.group(1) == "n/a" else bucket(len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(2))))] += 1
+            c["na" if m.group(1) == "n/a" else len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(2)))] += 1
         add(1, "CHAmax (impls with a compiled instance)", c)
     for order, (key, label) in enumerate(rungs):
         if key == "rung3":
@@ -106,12 +123,33 @@ if len(sys.argv) > 4:
             if bl is None:
                 continue
             c = collections.Counter()
+            f = collections.Counter()
+            falls_back = key in ("verifopt", "voco", "vofb")
             for b in bl:
-                if re.search(r"^Source: not reached", b, re.M):
-                    c["unreached"] += 1
-                else:
-                    c[bucket(len(fns(b, "FSA")))] += 1
-            add(order + 2, label, c, "both" if key in roots_fixed else "shared" if shared else "own")
+                own = fns(b, "FSA")
+                unreached = bool(re.search(r"^Source: not reached", b, re.M))
+                c["unreached" if unreached else len(own)] += 1
+                if not falls_back:
+                    f["dynamic" if unreached else len(own)] += 1
+                    continue
+                # Verifopt's final set: the compiled-instance bound wherever it
+                # applies (complete, not n/a) - at unreached / CHA-equal sites
+                # the bound itself, elsewhere the smaller of the two (as the
+                # store does); otherwise its own set (the CHA list if unreached).
+                final = len(own)
+                at_cha = own == fns(b, "CHA")
+                m = re.search(r"^CHAmax \((n/a|\d+)([^)]*)\): (.*)$", b, re.M)
+                if m and m.group(1) == "n/a" and (unreached or at_cha):
+                    # CHA's list where CHA can't list the real targets (Fn*
+                    # dispatch: closures) and nothing bounds it: undecided, as
+                    # in the CHAmax row - not "2 targets".
+                    f["na"] += 1
+                    continue
+                if m and m.group(1) != "n/a" and "incomplete" not in m.group(2):
+                    bound = len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(3)))
+                    final = bound if (unreached or at_cha) else min(final, bound)
+                f[final] += 1
+            add(order + 2, label, c, "both" if key in roots_fixed else "shared" if shared else "own", f)
     w = csv.DictWriter(open(sys.argv[4], "w", newline=""), fieldnames=list(out_rows[0].keys()))
     w.writeheader(); w.writerows(out_rows)
     print(len(out_rows), "candidate rows")

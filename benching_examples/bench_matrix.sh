@@ -29,6 +29,8 @@
 #   lto_vfe_elim  fat LTO + VFE + vtable elimination
 #
 # Build times and peak memory per build: results/<example>/build_times.csv.
+# STORE_FROM=lto: analyze only under that config; the others' analysis rows
+# are rewrite-only builds from its stores (ripgrep's practice for VFE / elim).
 # Environment: KS (default "1 4"), CONFIGS (default: all five above),
 # ROWS (only these rows, e.g. "hook_k1 hook_k4"; hook rows need verifopt_k* built),
 # PLUGIN_ROOT (cargo-verifopt install root, default /tmp/vo_lp),
@@ -103,6 +105,21 @@ build() {
       # then _roots: every analysis starts from the shared roots (VERIFOPT_ROOTS=shared)
       local nr=${base%_roots}
       if [ "$nr" != "$base" ]; then base=$nr; export VERIFOPT_ROOTS=shared; else unset VERIFOPT_ROOTS; fi
+      # STORE_FROM=<config>: in the other configs, rows with an analysis are
+      # built rewrite-only from that config's store of the same row (the VFE /
+      # elim configs' -Z flags don't change crate ids, so the store matches;
+      # the compiler warns if not). Plain and hook rows build as usual.
+      if [ -n "${STORE_FROM:-}" ] && [ "$cfg" != "$STORE_FROM" ] && [ "$base" != plain ] && [ "${base#hook_k}" = "$base" ]; then
+        local from; from=$(sdir "$STORE_FROM" "$row")
+        if [ -f "$from/verifopt_store.json" ]; then
+          cp -r "$from" "$(sdir "$cfg" "$row")"
+          VERIFOPT_STORE_DIR=$(sdir "$cfg" "$row") cv "$cfg" "$row" --skip-analysis --max-candidates "${base##*_k}" "${canon[@]}"
+        else
+          echo "$cfg $row: no $STORE_FROM store to copy"; false
+        fi
+        echo "$cfg $row rc=$? $(date +%T)"
+        continue
+      fi
       case $base in
         plain) cv "$cfg" "$row" --skip-analysis --skip-rewrite "${canon[@]}" ;;
         verifopt_k*) cv "$cfg" "$row" --max-candidates "${base#verifopt_k}" "${canon[@]}" ;;
@@ -116,8 +133,12 @@ build() {
         hook_k*)
           # verifopt's store for this K, rewrite off: partitioning only
           local k=${base#hook_k} src
-          src=$(sdir "$cfg" "verifopt_k$k")
-          [ -f "$src/verifopt_store.json" ] || src=$(sdir "$cfg" "verifopt_k${k}_canon")
+          # the same canonical-ness first (a stale store of the other kind
+          # may be lying around from an older run), then the other
+          local same=verifopt_k$k other=verifopt_k${k}_canon
+          [ ${#canon[@]} -gt 0 ] && { same=verifopt_k${k}_canon; other=verifopt_k$k; }
+          src=$(sdir "$cfg" "$same")
+          [ -f "$src/verifopt_store.json" ] || src=$(sdir "$cfg" "$other")
           [ -f "$src/verifopt_store.json" ] || { echo "$cfg $row: no verifopt store to copy"; continue; }
           cp -r "$src" "$(sdir "$cfg" "$row")"
           VERIFOPT_STORE_DIR=$(sdir "$cfg" "$row") cv "$cfg" "$row" --skip-analysis --skip-rewrite --max-candidates "$k" "${canon[@]}" ;;

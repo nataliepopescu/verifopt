@@ -155,6 +155,7 @@ impl VOLogger {
                 fsa.len(),
                 fsa
             )?;
+            write_provenance_line(&mut self.stats_file, key)?;
             write_chamax_line(&mut self.stats_file, chamax.get(key))?;
             write_source_line(&mut self.stats_file, unreached.contains(key), cha, fsa)?;
             // (entries in this section end with a blank line)
@@ -176,12 +177,30 @@ impl VOLogger {
                 fsa.len(),
                 fsa
             )?;
+            write_provenance_line(&mut self.stats_file, key)?;
             write_chamax_line(&mut self.stats_file, chamax.get(key))?;
             write_source_line(&mut self.stats_file, unreached.contains(key), cha, fsa)?;
         }
 
         Ok(())
     }
+}
+
+/// The `Provenance: ...` line after a site's FSA line (lib.rs SITE_PROVENANCE):
+/// the candidates an unknown receiver gave (CHA's impls), whether the set was
+/// ever empty (fallback to CHA), and the targets escapes added. Absent when
+/// none applies.
+fn write_provenance_line(out: &mut File, key: &(DefId, usize, GenericArgs)) -> Result<(), Error> {
+    let p = crate::SITE_PROVENANCE.with(|p| p.borrow().get(key).cloned());
+    let Some(p) = p else { return Ok(()) };
+    if p.unknown_receiver.is_empty() && !p.empty_fallback && p.escaped.is_empty() {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "Provenance: unknown receiver {:?}; empty fallback {}; escaped {:?}",
+        p.unknown_receiver, p.empty_fallback, p.escaped
+    )
 }
 
 /// The `Source: ...` line after a site's CHAmax/VTmax lines: where its

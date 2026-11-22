@@ -437,6 +437,9 @@ pub struct InterpPass<'a> {
     pub rta_lookup: Option<&'a dyn Fn(&DefId, &GenericArgs) -> Option<Vec<(DefId, Option<GenericArgs>, bool)>>>,
     /// (sites given RTA's set, candidates simulated from it).
     pub rta_fallbacks: RefCell<(usize, usize)>,
+    /// While get_impls_fsa runs for a dispatch: the candidates an unknown
+    /// receiver (RunningConstraint::Dynamic) gave (lib.rs SITE_PROVENANCE).
+    dyn_resolved: RefCell<Option<Vec<DefId>>>,
     /// Memory diagnostics (VERIFOPT_CACHE_SIZES): one entry per active
     /// candidate simulation (simulate_static_calls), outermost first - the
     /// dispatching function, candidate index, candidate count, and the
@@ -563,6 +566,7 @@ impl<'a> InterpPass<'a> {
             uncompiled_dropped: RefCell::new((HashSet::new(), HashSet::new())),
             rta_lookup: None,
             rta_fallbacks: RefCell::new((0, 0)),
+            dyn_resolved: RefCell::new(None),
             sim_levels: RefCell::new(Vec::new()),
             wto_templates: HashMap::new().into(),
             //param_summaries: HashMap::new().into(),
@@ -4146,6 +4150,7 @@ impl<'a> InterpPass<'a> {
         }
 
         let _timing_guard = self.timing_span(TimingCat::TermGetImplsFsa, caller_scope);
+        *self.dyn_resolved.borrow_mut() = Some(Vec::new());
         let (is_closure, receiver_is_param, mut assoc_fn_impls_fsa) = self.get_impls_fsa(
             ctxt,
             term_span,
@@ -4213,6 +4218,20 @@ impl<'a> InterpPass<'a> {
             }
         }
 
+        // Provenance (the stats' `Provenance:` line).
+        {
+            let unknown = self.dyn_resolved.borrow_mut().take().unwrap_or_default();
+            crate::SITE_PROVENANCE.with(|p| {
+                let mut p = p.borrow_mut();
+                let e = p.entry(key.clone()).or_default();
+                for d in unknown {
+                    if !e.unknown_receiver.contains(&d) {
+                        e.unknown_receiver.push(d);
+                    }
+                }
+                e.empty_fallback |= fsa_empty;
+            });
+        }
         if fsa_empty {
             debug!("nothing to call, FSA set is empty, falling back to CHA");
             assoc_fn_impls_fsa = assoc_fn_impls_cha.clone();
@@ -5153,10 +5172,13 @@ impl<'a> InterpPass<'a> {
                 // contributed no targets at all).
                 RunningConstraint::Dynamic(tys) => {
                     match tys.iter().find(|ty| ty.def.0 == *trait_defid) {
-                        Some(matching_ty) => (
-                            false,
-                            self.get_cha_defids_for_object_args(trait_defid, &matching_ty.genargs),
-                        ),
+                        Some(matching_ty) => {
+                            let defids = self.get_cha_defids_for_object_args(trait_defid, &matching_ty.genargs);
+                            if let Some(v) = self.dyn_resolved.borrow_mut().as_mut() {
+                                v.extend(defids.iter().map(|(d, _)| *d));
+                            }
+                            (false, defids)
+                        }
                         None => (false, vec![]),
                     }
                 }

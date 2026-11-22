@@ -42,6 +42,21 @@ use crate::sig_collect::{SigCollectPass, SigStore};
 use crate::trait_collect::{TraitCollectPass, TraitStore};
 use crate::util::options::AnalysisOptions;
 
+/// Where each dispatch site's targets came from (the stats' `Provenance:`
+/// line): candidates an unknown receiver gave (any value of `dyn T`: CHA's
+/// impls), whether the set was ever empty (fallback to CHA), and the targets
+/// the escape rule added after the analysis.
+#[derive(Default, Clone)]
+pub struct SiteProvenance {
+    pub unknown_receiver: Vec<DefId>,
+    pub empty_fallback: bool,
+    pub escaped: Vec<DefId>,
+}
+thread_local! {
+    pub static SITE_PROVENANCE: std::cell::RefCell<HashMap<(DefId, usize, GenericArgs), SiteProvenance>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
 pub fn start_verifopt(
     options: AnalysisOptions,
     compiled: Vec<Instance>,
@@ -270,6 +285,13 @@ pub fn start_verifopt(
             let mut added = false;
             for t in interp.escaped_targets(key, assoc_ok) {
                 if !targets.contains(&t) {
+                    SITE_PROVENANCE.with(|p| {
+                        let mut p = p.borrow_mut();
+                        let e = &mut p.entry(key.clone()).or_default().escaped;
+                        if !e.contains(&t.0) {
+                            e.push(t.0);
+                        }
+                    });
                     targets.push(t);
                     added = true;
                 }

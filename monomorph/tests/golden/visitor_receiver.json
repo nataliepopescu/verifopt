@@ -1,0 +1,72 @@
+{
+  "maybe_count": 2,
+  "not_count": 4,
+  "sites": [
+    {
+      "span": "src/main.rs:23:9: 23:23",
+      "is_maybe_example": false,
+      "cha": [
+        "<visitor_receiver::V as visitor_receiver::Visitor>::on_cat"
+      ],
+      "fsa": [
+        "<visitor_receiver::V as visitor_receiver::Visitor>::on_cat"
+      ]
+    },
+    {
+      "span": "src/main.rs:34:9: 34:23",
+      "is_maybe_example": false,
+      "cha": [
+        "<visitor_receiver::V as visitor_receiver::Visitor>::on_dog"
+      ],
+      "fsa": [
+        "<visitor_receiver::V as visitor_receiver::Visitor>::on_dog"
+      ]
+    },
+    {
+      "span": "src/main.rs:42:9: 42:17",
+      "is_maybe_example": true,
+      "cha": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::work",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::work"
+      ],
+      "fsa": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::work"
+      ]
+    },
+    {
+      "span": "src/main.rs:45:9: 45:17",
+      "is_maybe_example": true,
+      "cha": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::work",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::work"
+      ],
+      "fsa": [
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::work"
+      ]
+    },
+    {
+      "span": "src/main.rs:56:15: 56:36",
+      "is_maybe_example": false,
+      "cha": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::visit",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::visit"
+      ],
+      "fsa": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::visit",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::visit"
+      ]
+    },
+    {
+      "span": "src/main.rs:56:39: 56:66",
+      "is_maybe_example": false,
+      "cha": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::visit",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::visit"
+      ],
+      "fsa": [
+        "<visitor_receiver::Cat as visitor_receiver::Animal>::visit",
+        "<visitor_receiver::Dog as visitor_receiver::Animal>::visit"
+      ]
+    }
+  ]
+}

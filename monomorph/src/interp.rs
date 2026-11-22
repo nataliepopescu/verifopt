@@ -2577,6 +2577,7 @@ impl<'a> InterpPass<'a> {
                 args,
                 &genargs,
                 true,
+                None,
             );
             let stack_len = call_stack.len();
             self.prepare_call(call_stack, &key);
@@ -2991,6 +2992,7 @@ impl<'a> InterpPass<'a> {
                     &genargs,
                     &new_cs,
                     false,
+                    None,
                 );
                 drop(_timing_guard);
                 r
@@ -3470,6 +3472,7 @@ impl<'a> InterpPass<'a> {
         genargs: &GenericArgs,
         cur_cs: &Vec<Constraints>,
         is_closure: bool,
+        receiver: Option<&Constraints>,
     ) -> Result<Option<Constraints>, Error> {
         //{
         //    let mut n = self.call_count.borrow_mut();
@@ -3618,6 +3621,7 @@ impl<'a> InterpPass<'a> {
                 args,
                 genargs,
                 is_closure,
+                receiver,
             );
             drop(_timing_guard);
             let stack_len = call_stack.len();
@@ -3687,6 +3691,7 @@ impl<'a> InterpPass<'a> {
         args: &Vec<Operand>,
         _genargs: &GenericArgs,
         is_closure: bool,
+        receiver: Option<&Constraints>,
     ) {
         let mut new_ctxt = Context::empty();
         self.resolve_args_helper(
@@ -3699,6 +3704,7 @@ impl<'a> InterpPass<'a> {
             local_decls,
             args,
             is_closure,
+            receiver,
         );
 
         // Merge new substore into existing substore at this scopeId
@@ -3805,8 +3811,9 @@ impl<'a> InterpPass<'a> {
         local_decls: &[LocalDecl],
         args: &Vec<Operand>,
         is_closure: bool,
+        receiver: Option<&Constraints>,
     ) {
-        let resolved = self.collect_resolved_args(
+        let mut resolved = self.collect_resolved_args(
             ctxt,
             term_span,
             caller_scope,
@@ -3815,6 +3822,13 @@ impl<'a> InterpPass<'a> {
             args,
             is_closure,
         );
+        // A dispatch candidate's `self`: only the receiver values of its own
+        // type (filter_receiver).
+        if let Some(r) = receiver
+            && let Some(first) = resolved.first_mut()
+        {
+            *first = r.clone();
+        }
 
         // An untupled rust-call (see rust_call_arity) is aligned with the
         // callee's argument locals from `_1`; only `self` is a caller operand.
@@ -3827,7 +3841,20 @@ impl<'a> InterpPass<'a> {
                 projection: vec![],
             };
 
-            if local < body.locals().len() && (!rust_call || i == 0) {
+            // A filtered receiver (`receiver`) that is a shared reference to
+            // a type without interior mutability: nothing is written through
+            // it, and an alias edge to the caller's place would make every
+            // read of `self` see the whole, unfiltered receiver there - so
+            // no edge. Any other receiver keeps it (reads then see the
+            // caller's whole value: the unfiltered behaviour, sound).
+            let frozen_receiver = i == 0
+                && receiver.is_some()
+                && matches!(
+                    place.ty(body.locals()).map(|t| t.kind()),
+                    Ok(TyKind::RigidTy(RigidTy::Ref(_, pointee, Mutability::Not)))
+                        if self.converter.is_frozen(&pointee, &mut Vec::new())
+                );
+            if local < body.locals().len() && (!rust_call || i == 0) && !frozen_receiver {
                 let arg_ty = place.ty(body.locals()).unwrap();
                 if let TyKind::RigidTy(RigidTy::Ref(_, _, mt) | RigidTy::RawPtr(_, mt)) = arg_ty.kind() {
                     if let Operand::Copy(caller_place) | Operand::Move(caller_place) = &args[i] {
@@ -5002,6 +5029,30 @@ impl<'a> InterpPass<'a> {
         }
     }
 
+    /// Per disjunct of a dispatch's receiver, the impls of the dispatched
+    /// method it resolves to (as get_impls_fsa resolves the whole receiver).
+    /// Provenance recording (dyn_resolved) is paused: the site's receiver was
+    /// already resolved, and recorded, by get_impls_fsa.
+    fn receiver_disjunct_impls(
+        &self,
+        term_span: &Span,
+        assoc_fn_defid: &DefId,
+        receiver: &Constraints,
+    ) -> Vec<Vec<(DefId, Option<GenericArgs>)>> {
+        let trait_defid = self.get_trait_defid(assoc_fn_defid);
+        let saved = self.dyn_resolved.borrow_mut().take();
+        let out = receiver
+            .inner
+            .iter()
+            .map(|c| {
+                let (_, defids) = self.resolve_defid(term_span, &trait_defid, c);
+                self.get_impls_from_defids(assoc_fn_defid, &defids, true)
+            })
+            .collect();
+        *self.dyn_resolved.borrow_mut() = saved;
+        out
+    }
+
     /// Returns `(is_closure, receiver_is_unresolved_param, impls)`. See
     /// `get_fsa_tyconstraints` for what `receiver_is_unresolved_param` means and why callers must
     /// not conflate it with a genuinely-empty FSA result.
@@ -5418,6 +5469,34 @@ impl<'a> InterpPass<'a> {
             self.sim_levels.borrow_mut().push((cur_scope.0.name(), 0, len, 0, 0));
             LevelGuard(&self.sim_levels)
         });
+        // Receiver filtering (filter_receiver): per disjunct of the receiver,
+        // the impls it resolves to - computed once, from the first
+        // candidate's resolved receiver (the same for every candidate).
+        // Closure dispatch keeps the whole receiver.
+        let receiver_impls: RefCell<Option<Vec<Vec<(DefId, Option<GenericArgs>)>>>> = RefCell::new(None);
+        let filter_receiver_of = |mut cs: Vec<Constraints>, cand: &(DefId, Option<GenericArgs>)| -> Vec<Constraints> {
+            if is_closure || len < 2 || receiver_filtering_off() || cs.is_empty() {
+                return cs;
+            }
+            let mut cache = receiver_impls.borrow_mut();
+            let per_disjunct =
+                cache.get_or_insert_with(|| self.receiver_disjunct_impls(term_span, assoc_fn_defid, &cs[0]));
+            let filtered = filter_receiver(&cs[0], per_disjunct, cand);
+            if std::env::var_os("VERIFOPT_TRACE_RECEIVER").is_some() {
+                warn!(
+                    "[verifopt receiver] {} -> {:?} {:?}: {} of {} disjuncts; disjuncts {:?}; impls {:?}",
+                    cur_scope.0.name(),
+                    cand.0.name(),
+                    cand.1,
+                    filtered.inner.len(),
+                    cs[0].inner.len(),
+                    cs[0].inner.iter().map(|c| describe_receiver_constraint(&self.converter, c)).collect::<Vec<_>>(),
+                    per_disjunct.iter().map(|v| v.iter().map(|(d, a)| (d.name(), a.clone())).collect::<Vec<_>>()).collect::<Vec<_>>()
+                );
+            }
+            cs[0] = filtered;
+            cs
+        };
         for (i, (assoc_fn_impl, adt_genargs)) in assoc_fn_impls.iter().enumerate() {
             if diag && let Some(l) = self.sim_levels.borrow_mut().last_mut() {
                 l.1 = i + 1;
@@ -5602,14 +5681,17 @@ impl<'a> InterpPass<'a> {
                         // static call - summary or signature now, revisited
                         // when the dispatching frame finishes.
                         if callee_scope.0.has_body() {
-                            let new_cs = self.collect_resolved_args(
-                                ctxt,
-                                term_span,
-                                cur_scope,
-                                &self.get_body(&callee_scope),
-                                local_decls,
-                                args,
-                                is_closure,
+                            let new_cs = filter_receiver_of(
+                                self.collect_resolved_args(
+                                    ctxt,
+                                    term_span,
+                                    cur_scope,
+                                    &self.get_body(&callee_scope),
+                                    local_decls,
+                                    args,
+                                    is_closure,
+                                ),
+                                &(*assoc_fn_impl, adt_genargs.clone()),
                             );
                             results.push(self.recursive_call_result(
                                 ctxt, call_stack, cur_scope, &callee_scope, new_cs, fndef, args,
@@ -5702,14 +5784,17 @@ impl<'a> InterpPass<'a> {
 
                             let body = self.get_body(&callee_scope);
 
-                            let cs = self.collect_resolved_args(
-                                ctxt,
-                                term_span,
-                                cur_scope,
-                                &body,
-                                local_decls,
-                                args,
-                                is_closure,
+                            let cs = filter_receiver_of(
+                                self.collect_resolved_args(
+                                    ctxt,
+                                    term_span,
+                                    cur_scope,
+                                    &body,
+                                    local_decls,
+                                    args,
+                                    is_closure,
+                                ),
+                                &(*assoc_fn_impl, adt_genargs.clone()),
                             );
 
                             results.push(self.interp_static_call(
@@ -5724,6 +5809,9 @@ impl<'a> InterpPass<'a> {
                                 &genargs,
                                 &cs,
                                 is_closure,
+                                // The callee's `self` is bound to the
+                                // filtered receiver (filter_receiver).
+                                (!is_closure && len > 1).then(|| &cs[0]),
                             )?);
                             // ptr_eq, not ==: set_wto/add_ref are the only
                             // mutation sites for wtos/refs, and both only
@@ -7363,4 +7451,44 @@ fn ty_matches_loose(a: &Ty, b: &Ty) -> bool {
         (TyKind::RigidTy(ra), TyKind::RigidTy(rb)) => std::mem::discriminant(&ra) == std::mem::discriminant(&rb) && !matches!(ra, RigidTy::Int(_) | RigidTy::Uint(_) | RigidTy::Bool | RigidTy::Char | RigidTy::Float(_) | RigidTy::Str | RigidTy::Never),
         _ => true,
     }
+}
+
+/// Receiver filtering: a dispatch runs each candidate with `self` = the
+/// receiver's disjuncts that resolve to that candidate - `Cat::visit`
+/// reached through a {Cat, Dog} receiver went through Cat's vtable, so its
+/// `self` is a Cat (without this, a double dispatch - a visitor's
+/// `a.work()` behind `Cat::visit_work`'s `av.work_cat(self)` - saw both).
+/// `per_disjunct`: per disjunct of `receiver`, the impls it resolves to
+/// (receiver_disjunct_impls). A disjunct that resolves to none (an unknown
+/// or unresolvable value) stays with every candidate; a candidate no
+/// disjunct resolves to (CHA / RTA candidates, compiled instances whose
+/// args differ) gets the whole receiver. Args are compared when some
+/// disjunct resolves to the candidate with exactly its args, else only the
+/// function.
+fn filter_receiver(
+    receiver: &Constraints,
+    per_disjunct: &[Vec<(DefId, Option<GenericArgs>)>],
+    cand: &(DefId, Option<GenericArgs>),
+) -> Constraints {
+    let exact = per_disjunct.iter().any(|v| v.contains(cand));
+    let matches = |v: &Vec<(DefId, Option<GenericArgs>)>| {
+        if exact { v.contains(cand) } else { v.iter().any(|(d, _)| *d == cand.0) }
+    };
+    if !per_disjunct.iter().any(|v| matches(v)) {
+        return receiver.clone();
+    }
+    let mut out = Constraints::new();
+    for (c, v) in receiver.inner.iter().zip(per_disjunct) {
+        if v.is_empty() || matches(v) {
+            out.push(c.clone());
+        }
+    }
+    out
+}
+
+/// `VERIFOPT_NO_RECEIVER_FILTER=1`: every candidate gets the whole receiver
+/// (the behaviour before receiver filtering, for comparisons).
+fn receiver_filtering_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("VERIFOPT_NO_RECEIVER_FILTER").is_some())
 }

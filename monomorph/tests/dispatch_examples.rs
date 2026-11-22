@@ -109,6 +109,9 @@ example_test!(loop_fill_array, "loop_fill_array", Passing);
 example_test!(loop_nested, "loop_nested", Passing);
 example_test!(loop_dyn_receiver, "loop_dyn_receiver", Passing);
 example_test!(loop_while_let, "loop_while_let", Passing);
+// Double dispatch: a candidate's `self` is only the receiver values of its own
+// type (receiver filtering), so the visitor's `a.work()` sites are single.
+example_test!(visitor_receiver, "visitor_receiver", Passing);
 example_test!(r#static, "static", Passing);
 // Same shape as `static`, but the selector is an `extern` static (no
 // initializer, value unknown to Rust): evaluating it used to ICE the

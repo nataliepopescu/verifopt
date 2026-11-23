@@ -1367,6 +1367,17 @@ Gotchas hit doing it:
   the number of other builds running at the start. Everything measured so
   far ran in parallel; for final numbers rebuild each benchmark x rung once,
   one build at a time.
+- **Timing runs need CPU boost off (rule, Nov 22).** Boost (Ryzen 7 3800XT,
+  3.9 GHz base, up to ~4.7) moves the clock with load on other cores,
+  temperature and power limits, and ns per dispatch with it (Nov 21
+  twovariant timing: median CV 0.14%, but 10% of groups above 2.7%, max
+  spread 34%). `bench_matrix.sh time` refuses to start with boost on and
+  stops if it comes back on (`ALLOW_BOOST=1` only for comparisons with older
+  results); each timing CSV gets a `.meta` file (boost, governor, core).
+  Disabling needs root: `echo 0 | sudo tee
+  /sys/devices/system/cpu/cpufreq/boost` (the user runs it). Never time while
+  builds run. Timings before Nov 22 (incl. the Nov 22 LTO run's twovariant
+  part) ran with boost on.
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

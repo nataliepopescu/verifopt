@@ -180,10 +180,28 @@ check() {
   done
 }
 
+# CPU boost makes the clock - and so ns per dispatch - depend on load on the
+# other cores, temperature and power limits; timing runs need it off (Nov 22):
+#   echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost
+# Checked before the run and every 100 runs: a run doesn't start with boost on,
+# and stops (keeping its partial CSV) if it comes back on. ALLOW_BOOST=1 skips
+# the check (only for comparisons with older, boosted results). Each CSV gets a
+# .meta file with the conditions (boost, governor, core).
+BOOST_FILE=/sys/devices/system/cpu/cpufreq/boost
+boost_ok() { [ -n "${ALLOW_BOOST:-}" ] || [ "$(cat "$BOOST_FILE" 2>/dev/null)" = 0 ]; }
+
 # INVOCATIONS shuffled runs of every (config, row, workload), pinned to one
 # core; one CSV line per run: config,row,workload,iters,ns_per_dispatch,checksum
 time_runs() {
+  if ! boost_ok; then
+    echo "boost is on ($BOOST_FILE = $(cat "$BOOST_FILE")): disable it first:" >&2
+    echo "  echo 0 | sudo tee $BOOST_FILE" >&2
+    exit 1
+  fi
   local csv=$RESULTS/timing_$(date +%Y%m%d_%H%M%S).csv
+  { echo "started $(date -Is)"; echo "boost $(cat "$BOOST_FILE")"; echo "allow_boost ${ALLOW_BOOST:-}"
+    echo "governor $(cat /sys/devices/system/cpu/cpu$CORE/cpufreq/scaling_governor)"; echo "core $CORE"
+    echo "configs $CONFIGS"; echo "invocations $INVOCATIONS iters $ITERS seed $SEED"; } > "$csv.meta"
   echo "config,row,workload,iters,ns_per_dispatch,checksum" > "$csv"
   local plan; plan=$(mktemp)
   for cfg in $CONFIGS; do
@@ -198,8 +216,14 @@ time_runs() {
   while read -r cfg row wl; do
     echo "$cfg,$row,$(taskset -c "$CORE" "$(binpath "$cfg" "$row")" "$wl" "$ITERS" "$SEED")" >> "$csv"
     n=$((n + 1)); [ $((n % 100)) = 0 ] && echo "$n / $total $(date +%T)"
+    if [ $((n % 100)) = 0 ] && ! boost_ok; then
+      echo "boost came back on after $n of $total runs: stopping (partial results in $csv)" | tee -a "$csv.meta" >&2
+      rm -f "$plan"
+      exit 1
+    fi
   done < "$plan"
   rm -f "$plan"
+  echo "finished $(date -Is) boost $(cat "$BOOST_FILE")" >> "$csv.meta"
   echo "timing results: $csv"
 }
 

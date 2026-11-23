@@ -189,6 +189,19 @@ check() {
 # .meta file with the conditions (boost, governor, core).
 BOOST_FILE=/sys/devices/system/cpu/cpufreq/boost
 boost_ok() { [ -n "${ALLOW_BOOST:-}" ] || [ "$(cat "$BOOST_FILE" 2>/dev/null)" = 0 ]; }
+# No timing while anything builds (Nov 22): wait until no compiler / analysis
+# process has run for a minute - at the start, and every 100 runs (a wait
+# mid-run is logged in the .meta file).
+builds_running() { pgrep -x 'rustc|verifopt|cargo-verifopt' >/dev/null; }
+wait_for_builds() {
+  local waited=0 quiet=0
+  while [ $quiet -lt 60 ]; do
+    if builds_running; then quiet=0; waited=1; else quiet=$((quiet + 5)); fi
+    sleep 5
+  done
+  [ $waited = 1 ] && echo "waited for builds to finish until $(date +%T)"
+  return 0
+}
 
 # INVOCATIONS shuffled runs of every (config, row, workload), pinned to one
 # core; one CSV line per run: config,row,workload,iters,ns_per_dispatch,checksum
@@ -198,6 +211,7 @@ time_runs() {
     echo "  echo 0 | sudo tee $BOOST_FILE" >&2
     exit 1
   fi
+  wait_for_builds
   local csv=$RESULTS/timing_$(date +%Y%m%d_%H%M%S).csv
   { echo "started $(date -Is)"; echo "boost $(cat "$BOOST_FILE")"; echo "allow_boost ${ALLOW_BOOST:-}"
     echo "governor $(cat /sys/devices/system/cpu/cpu$CORE/cpufreq/scaling_governor)"; echo "core $CORE"
@@ -216,6 +230,10 @@ time_runs() {
   while read -r cfg row wl; do
     echo "$cfg,$row,$(taskset -c "$CORE" "$(binpath "$cfg" "$row")" "$wl" "$ITERS" "$SEED")" >> "$csv"
     n=$((n + 1)); [ $((n % 100)) = 0 ] && echo "$n / $total $(date +%T)"
+    if [ $((n % 100)) = 0 ] && builds_running; then
+      echo "builds running after $n runs: paused $(date +%T)" | tee -a "$csv.meta"
+      wait_for_builds | tee -a "$csv.meta"
+    fi
     if [ $((n % 100)) = 0 ] && ! boost_ok; then
       echo "boost came back on after $n of $total runs: stopping (partial results in $csv)" | tee -a "$csv.meta" >&2
       rm -f "$plan"

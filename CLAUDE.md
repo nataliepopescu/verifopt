@@ -1378,6 +1378,17 @@ Gotchas hit doing it:
   /sys/devices/system/cpu/cpufreq/boost` (the user runs it). Never time while
   builds run. Timings before Nov 22 (incl. the Nov 22 LTO run's twovariant
   part) ran with boost on.
+- **Benchmark workloads that isolate the dispatch (pinned Nov 22, later).**
+  twovariant / visitor's `work` bodies are 1-2 ALU ops on the loop index, not
+  on the previous iteration, so they cost < 1 cycle (rewritten
+  `mono_direct`: 0.19 ns per iteration) - they don't hide the dispatch cost,
+  but once a rewrite lets LLVM inline `work`, the whole loop gets optimized
+  (unrolled / vectorized), so the `direct` speedups (up to 7x) include what
+  devirtualization enables, not only the removed call (`wrap` workloads, with
+  an `#[inline(never)]` wrapper, bound that: 1.1-2x). Two workloads to add:
+  a loop-carried one (`work(sum ^ i)`: iterations can't overlap or
+  vectorize) and a no-op target (returns its argument: the call overhead
+  alone).
 - **Morphic benchmarks as Rust ports (pinned Nov 12).**
   https://github.com/morphic-lang/morphic `samples/`: 15 `bench_*.mor`
   (~2,600 lines) over a ~1,500-line library (`lib/core/iter.mor` - `Iter`

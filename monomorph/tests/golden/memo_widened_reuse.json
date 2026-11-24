@@ -1,10 +1,10 @@
 {
-  "maybe_count": 52,
-  "not_count": 0,
+  "maybe_count": 50,
+  "not_count": 2,
   "sites": [
     {
       "span": "src/main.rs:64:5: 64:13",
-      "is_maybe_example": true,
+      "is_maybe_example": false,
       "cha": [
         "<memo_widened_reuse::A as memo_widened_reuse::Sink>::put",
         "<memo_widened_reuse::B as memo_widened_reuse::Sink>::put",
@@ -14,7 +14,8 @@
       "fsa": [
         "<memo_widened_reuse::A as memo_widened_reuse::Sink>::put",
         "<memo_widened_reuse::B as memo_widened_reuse::Sink>::put",
-        "<memo_widened_reuse::C as memo_widened_reuse::Sink>::put"
+        "<memo_widened_reuse::C as memo_widened_reuse::Sink>::put",
+        "<memo_widened_reuse::D as memo_widened_reuse::Sink>::put"
       ]
     },
     {
@@ -669,7 +670,7 @@
     },
     {
       "span": "src/main.rs:80:12: 80:20",
-      "is_maybe_example": true,
+      "is_maybe_example": false,
       "cha": [
         "<memo_widened_reuse::A as memo_widened_reuse::Sink>::put",
         "<memo_widened_reuse::B as memo_widened_reuse::Sink>::put",
@@ -678,7 +679,9 @@
       ],
       "fsa": [
         "<memo_widened_reuse::A as memo_widened_reuse::Sink>::put",
-        "<memo_widened_reuse::B as memo_widened_reuse::Sink>::put"
+        "<memo_widened_reuse::B as memo_widened_reuse::Sink>::put",
+        "<memo_widened_reuse::C as memo_widened_reuse::Sink>::put",
+        "<memo_widened_reuse::D as memo_widened_reuse::Sink>::put"
       ]
     }
   ]

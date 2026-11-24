@@ -16,8 +16,8 @@
 //! In this analysis a missing ADT field reads as empty - "nothing", not
 //! "unknown" - so `widen_constraints`, which drops ADT fields to bound the
 //! analysis's size, forgets what those fields held (see the Widen* reasons),
-//! and a memo lookup under a widened key can reuse a result computed for
-//! different arguments (MemoWidenedReuse).
+//! and a memo lookup under a widened key reuses a result computed for the
+//! widened arguments (MemoWidened, MemoWidenedReuse).
 //!
 //! The log is thread-local (the analysis runs on one thread) so code without
 //! access to the interpreter - Constraints, merging - can record into it.
@@ -82,9 +82,15 @@ pub enum Reason {
     /// whatever an earlier call had left there.
     CallResultUnknown,
     /// A memoized result was reused under a *widened* key (after 50 distinct
-    /// argument sets for this function): it may have been computed for
-    /// arguments that differ from this call's inside ADT fields.
+    /// argument sets for this function). Sound since Nov 24: an entry under
+    /// a widened key is computed for the widened arguments (MemoWidened);
+    /// before, it was computed for the first call's own arguments and could
+    /// miss what another call's differing ADT fields reach.
     MemoWidenedReuse,
+    /// A miss under a widened memo key: the call interpreted on a context
+    /// copy with its arguments widened (InterpPass::interp_widened_call) -
+    /// sound, it only loses precision.
+    MemoWidened,
     /// A closure's captured value was larger than NEW_VALUE_WIDEN_THRESHOLD
     /// nodes and was widened, dropping the fields of this ADT / closure
     /// (convert_agg, AggregateKind::Closure).
@@ -136,6 +142,7 @@ impl Reason {
             Reason::WidenWriteDisjuncts => "widened (written place's disjuncts) - dropped fields of",
             Reason::CallResultUnknown => "call result unknown (destination set to any value)",
             Reason::MemoWidenedReuse => "memo reuse under widened key",
+            Reason::MemoWidened => "memo widened (call interpreted with widened arguments)",
             Reason::WidenCapture => "widened (captured value size) - dropped fields of",
             Reason::FnPtrCall => "fn-pointer call (not followed)",
             Reason::MegamorphicCut => "megamorphic dispatch cut (candidates not interpreted)",

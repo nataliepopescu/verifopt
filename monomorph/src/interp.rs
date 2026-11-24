@@ -3623,6 +3623,20 @@ impl<'a> InterpPass<'a> {
             }
             drop(_timing_guard);
 
+            // A miss under a widened key: the entry must hold for every
+            // argument that widens to this key, not only for this call's
+            // (memo_widened_reuse: the entry filled by `Holder { sink: B }`
+            // answered `Holder { sink: C }`). So the call is interpreted on a
+            // copy of the context whose argument values are widened, and this
+            // call is served from the entry like any hit (its writes
+            // replayed).
+            if precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32 {
+                return self.interp_widened_call(
+                    ctxt, call_stack, term_span, caller_scope, &body, cur_scope, local_decls, args, genargs,
+                    is_closure, receiver, &key, memo_key,
+                );
+            }
+
             let _timing_guard = self.timing_span(TimingCat::TermResolveArgs, cur_scope);
             self.resolve_args(
                 ctxt,
@@ -3690,6 +3704,79 @@ impl<'a> InterpPass<'a> {
                 .collect();
             self.note_escape(&vals);
             self.retty_fallback_from_poly(fndef.fn_sig())
+        }
+    }
+
+    /// interp_static_call's miss under a widened memo key (Reason
+    /// MemoWidened): interprets the call on a copy of `ctxt` in which what
+    /// the callee can read of its arguments is widened - the pointees of
+    /// pointer operands in the caller, and the callee's argument locals after
+    /// binding (constants included) - so its result and writes cover every
+    /// argument that widens to `memo_key`. The entry is stored, the copy
+    /// dropped, and the call answered like a hit: the logged writes replayed
+    /// through this call's operands, the return aliases added.
+    #[allow(clippy::too_many_arguments)]
+    fn interp_widened_call(
+        &self,
+        ctxt: &mut Context,
+        call_stack: &mut Vec<VOID>,
+        term_span: &Span,
+        caller_scope: &VOID,
+        body: &Body,
+        cur_scope: &VOID,
+        local_decls: &[LocalDecl],
+        args: &Vec<Operand>,
+        genargs: &GenericArgs,
+        is_closure: bool,
+        receiver: Option<&Constraints>,
+        key: &SummaryKey,
+        memo_key: MemoKey,
+    ) -> Result<Option<Constraints>, Error> {
+        let widen_at = |c: &mut Context, scope: &VOID, place: Place| {
+            if let Some(MapValue::Constraints(cs)) = c.cstore.scoped_get(scope, &MapKey::Var(place.clone()), false)
+                && !cs.is_empty()
+            {
+                let w = crate::constraints::widen_constraints(&cs);
+                c.cstore.scoped_update(scope, MapKey::Var(place), Box::new(MapValue::Constraints(w)), Some(self));
+            }
+        };
+        let mut wctxt = ctxt.clone();
+        // What pointer operands point to, in the caller.
+        for op in args {
+            let (Operand::Copy(place) | Operand::Move(place)) = op else { continue };
+            let Ok(ty) = place.ty(local_decls) else { continue };
+            if matches!(ty.kind(), TyKind::RigidTy(RigidTy::Ref(..) | RigidTy::RawPtr(..))) {
+                let mut target = place.clone();
+                target.projection.push(ProjectionElem::Deref);
+                widen_at(&mut wctxt, caller_scope, target);
+            }
+        }
+        self.resolve_args(&mut wctxt, term_span, caller_scope, body, cur_scope, local_decls, args, genargs, is_closure, receiver);
+        // The bound argument locals (by-value arguments, constants).
+        for local in 1..=body.arg_locals().len() {
+            widen_at(&mut wctxt, cur_scope, Place { local, projection: vec![] });
+        }
+        let stack_len = call_stack.len();
+        let frame = crate::write_log::push(operand_places(args), caller_scope);
+        self.prepare_call(call_stack, key);
+        let result = self.visit_body(&mut wctxt, call_stack, cur_scope, body);
+        let mut log = frame.finish();
+        log.returns = self.return_alias_operands(cur_scope, caller_scope, args);
+        let writes: SharedLog = Rc::new(log);
+        drop(wctxt);
+        match result {
+            Ok(cs) => {
+                let epoch = *self.scope_epoch.borrow().get(&base_scope_id(cur_scope)).unwrap_or(&0);
+                self.exact_memo.borrow_mut().insert(memo_key, (cs.clone(), epoch, writes.clone()));
+                crate::assumptions::record(crate::assumptions::Reason::MemoWidened, cur_scope.0.name(), Vec::new);
+                self.replay_writes(ctxt, caller_scope, args, &writes);
+                self.add_pending_return_aliases(writes.returns.iter().cloned());
+                Ok(cs)
+            }
+            Err(e) => {
+                self.unwind_stacks_to(call_stack, stack_len, "interp_widened_call error");
+                Err(e)
+            }
         }
     }
 

@@ -2915,469 +2915,121 @@ fn main() -> () {
     let mut _372: *const dyn Sink;
     let mut _373: *const dyn Sink;
     let mut _374: *const dyn Sink;
-    let mut _398: std::ptr::DynMetadata<dyn Sink>;
-    let mut _399: *const ();
-    let mut _400: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _401: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _402: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _403: *const A;
-    let mut _404: &A;
-    let mut _405: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _406: bool;
-    let mut _407: std::ptr::DynMetadata<dyn Sink>;
-    let mut _408: *const ();
-    let mut _409: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _410: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _411: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _398: *const A;
+    let mut _399: &A;
+    let mut _400: *const A;
+    let mut _401: &A;
+    let mut _402: *const A;
+    let mut _403: &A;
+    let mut _404: *const A;
+    let mut _405: &A;
+    let mut _406: *const A;
+    let mut _407: &A;
+    let mut _408: *const A;
+    let mut _409: &A;
+    let mut _410: *const A;
+    let mut _411: &A;
     let mut _412: *const A;
     let mut _413: &A;
-    let mut _414: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _415: bool;
-    let mut _416: std::ptr::DynMetadata<dyn Sink>;
-    let mut _417: *const ();
-    let mut _418: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _419: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _420: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _421: *const A;
-    let mut _422: &A;
-    let mut _423: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _424: bool;
-    let mut _425: std::ptr::DynMetadata<dyn Sink>;
-    let mut _426: *const ();
-    let mut _427: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _428: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _429: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _414: *const A;
+    let mut _415: &A;
+    let mut _416: *const A;
+    let mut _417: &A;
+    let mut _418: *const A;
+    let mut _419: &A;
+    let mut _420: *const A;
+    let mut _421: &A;
+    let mut _422: *const A;
+    let mut _423: &A;
+    let mut _424: *const A;
+    let mut _425: &A;
+    let mut _426: *const A;
+    let mut _427: &A;
+    let mut _428: *const A;
+    let mut _429: &A;
     let mut _430: *const A;
     let mut _431: &A;
-    let mut _432: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _433: bool;
-    let mut _434: std::ptr::DynMetadata<dyn Sink>;
-    let mut _435: *const ();
-    let mut _436: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _437: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _438: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _439: *const A;
-    let mut _440: &A;
-    let mut _441: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _442: bool;
-    let mut _443: std::ptr::DynMetadata<dyn Sink>;
-    let mut _444: *const ();
-    let mut _445: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _446: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _447: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _432: *const A;
+    let mut _433: &A;
+    let mut _434: *const A;
+    let mut _435: &A;
+    let mut _436: *const A;
+    let mut _437: &A;
+    let mut _438: *const A;
+    let mut _439: &A;
+    let mut _440: *const A;
+    let mut _441: &A;
+    let mut _442: *const A;
+    let mut _443: &A;
+    let mut _444: *const A;
+    let mut _445: &A;
+    let mut _446: *const A;
+    let mut _447: &A;
     let mut _448: *const A;
     let mut _449: &A;
-    let mut _450: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _451: bool;
-    let mut _452: std::ptr::DynMetadata<dyn Sink>;
-    let mut _453: *const ();
-    let mut _454: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _455: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _456: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _457: *const A;
-    let mut _458: &A;
-    let mut _459: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _460: bool;
-    let mut _461: std::ptr::DynMetadata<dyn Sink>;
-    let mut _462: *const ();
-    let mut _463: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _464: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _465: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _450: *const A;
+    let mut _451: &A;
+    let mut _452: *const A;
+    let mut _453: &A;
+    let mut _454: *const A;
+    let mut _455: &A;
+    let mut _456: *const A;
+    let mut _457: &A;
+    let mut _458: *const A;
+    let mut _459: &A;
+    let mut _460: *const A;
+    let mut _461: &A;
+    let mut _462: *const A;
+    let mut _463: &A;
+    let mut _464: *const A;
+    let mut _465: &A;
     let mut _466: *const A;
     let mut _467: &A;
-    let mut _468: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _469: bool;
-    let mut _470: std::ptr::DynMetadata<dyn Sink>;
-    let mut _471: *const ();
-    let mut _472: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _473: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _474: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _475: *const A;
-    let mut _476: &A;
-    let mut _477: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _478: bool;
-    let mut _479: std::ptr::DynMetadata<dyn Sink>;
-    let mut _480: *const ();
-    let mut _481: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _482: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _483: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _468: *const A;
+    let mut _469: &A;
+    let mut _470: *const A;
+    let mut _471: &A;
+    let mut _472: *const A;
+    let mut _473: &A;
+    let mut _474: *const A;
+    let mut _475: &A;
+    let mut _476: *const A;
+    let mut _477: &A;
+    let mut _478: *const A;
+    let mut _479: &A;
+    let mut _480: *const A;
+    let mut _481: &A;
+    let mut _482: *const A;
+    let mut _483: &A;
     let mut _484: *const A;
     let mut _485: &A;
-    let mut _486: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _487: bool;
-    let mut _488: std::ptr::DynMetadata<dyn Sink>;
-    let mut _489: *const ();
-    let mut _490: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _491: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _492: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _493: *const A;
-    let mut _494: &A;
-    let mut _495: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _496: bool;
-    let mut _497: std::ptr::DynMetadata<dyn Sink>;
-    let mut _498: *const ();
-    let mut _499: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _486: *const A;
+    let mut _487: &A;
+    let mut _488: *const A;
+    let mut _489: &A;
+    let mut _490: *const A;
+    let mut _491: &A;
+    let mut _492: *const A;
+    let mut _493: &A;
+    let mut _494: *const A;
+    let mut _495: &A;
+    let mut _496: *const A;
+    let mut _497: &A;
+    let mut _498: std::ptr::DynMetadata<dyn Sink>;
+    let mut _499: *const ();
     let mut _500: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _501: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _502: *const A;
-    let mut _503: &A;
-    let mut _504: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _505: bool;
-    let mut _506: std::ptr::DynMetadata<dyn Sink>;
-    let mut _507: *const ();
-    let mut _508: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _509: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _510: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _511: *const A;
-    let mut _512: &A;
-    let mut _513: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _514: bool;
-    let mut _515: std::ptr::DynMetadata<dyn Sink>;
-    let mut _516: *const ();
-    let mut _517: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _518: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _519: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _520: *const A;
-    let mut _521: &A;
-    let mut _522: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _523: bool;
-    let mut _524: std::ptr::DynMetadata<dyn Sink>;
-    let mut _525: *const ();
-    let mut _526: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _527: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _528: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _529: *const A;
-    let mut _530: &A;
-    let mut _531: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _532: bool;
-    let mut _533: std::ptr::DynMetadata<dyn Sink>;
-    let mut _534: *const ();
-    let mut _535: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _536: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _537: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _538: *const A;
-    let mut _539: &A;
-    let mut _540: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _541: bool;
-    let mut _542: std::ptr::DynMetadata<dyn Sink>;
-    let mut _543: *const ();
-    let mut _544: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _545: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _546: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _547: *const A;
-    let mut _548: &A;
-    let mut _549: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _550: bool;
-    let mut _551: std::ptr::DynMetadata<dyn Sink>;
-    let mut _552: *const ();
-    let mut _553: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _554: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _555: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _556: *const A;
-    let mut _557: &A;
-    let mut _558: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _559: bool;
-    let mut _560: std::ptr::DynMetadata<dyn Sink>;
-    let mut _561: *const ();
-    let mut _562: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _563: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _564: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _565: *const A;
-    let mut _566: &A;
-    let mut _567: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _568: bool;
-    let mut _569: std::ptr::DynMetadata<dyn Sink>;
-    let mut _570: *const ();
-    let mut _571: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _572: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _573: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _574: *const A;
-    let mut _575: &A;
-    let mut _576: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _577: bool;
-    let mut _578: std::ptr::DynMetadata<dyn Sink>;
-    let mut _579: *const ();
-    let mut _580: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _581: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _582: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _583: *const A;
-    let mut _584: &A;
-    let mut _585: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _586: bool;
-    let mut _587: std::ptr::DynMetadata<dyn Sink>;
-    let mut _588: *const ();
-    let mut _589: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _590: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _591: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _592: *const A;
-    let mut _593: &A;
-    let mut _594: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _595: bool;
-    let mut _596: std::ptr::DynMetadata<dyn Sink>;
-    let mut _597: *const ();
-    let mut _598: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _599: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _600: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _601: *const A;
-    let mut _602: &A;
-    let mut _603: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _604: bool;
-    let mut _605: std::ptr::DynMetadata<dyn Sink>;
-    let mut _606: *const ();
-    let mut _607: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _608: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _609: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _610: *const A;
-    let mut _611: &A;
-    let mut _612: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _613: bool;
-    let mut _614: std::ptr::DynMetadata<dyn Sink>;
-    let mut _615: *const ();
-    let mut _616: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _617: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _618: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _619: *const A;
-    let mut _620: &A;
-    let mut _621: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _622: bool;
-    let mut _623: std::ptr::DynMetadata<dyn Sink>;
-    let mut _624: *const ();
-    let mut _625: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _626: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _627: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _628: *const A;
-    let mut _629: &A;
-    let mut _630: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _631: bool;
-    let mut _632: std::ptr::DynMetadata<dyn Sink>;
-    let mut _633: *const ();
-    let mut _634: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _635: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _636: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _637: *const A;
-    let mut _638: &A;
-    let mut _639: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _640: bool;
-    let mut _641: std::ptr::DynMetadata<dyn Sink>;
-    let mut _642: *const ();
-    let mut _643: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _644: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _645: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _646: *const A;
-    let mut _647: &A;
-    let mut _648: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _649: bool;
-    let mut _650: std::ptr::DynMetadata<dyn Sink>;
-    let mut _651: *const ();
-    let mut _652: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _653: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _654: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _655: *const A;
-    let mut _656: &A;
-    let mut _657: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _658: bool;
-    let mut _659: std::ptr::DynMetadata<dyn Sink>;
-    let mut _660: *const ();
-    let mut _661: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _662: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _663: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _664: *const A;
-    let mut _665: &A;
-    let mut _666: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _667: bool;
-    let mut _668: std::ptr::DynMetadata<dyn Sink>;
-    let mut _669: *const ();
-    let mut _670: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _671: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _672: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _673: *const A;
-    let mut _674: &A;
-    let mut _675: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _676: bool;
-    let mut _677: std::ptr::DynMetadata<dyn Sink>;
-    let mut _678: *const ();
-    let mut _679: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _680: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _681: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _682: *const A;
-    let mut _683: &A;
-    let mut _684: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _685: bool;
-    let mut _686: std::ptr::DynMetadata<dyn Sink>;
-    let mut _687: *const ();
-    let mut _688: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _689: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _690: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _691: *const A;
-    let mut _692: &A;
-    let mut _693: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _694: bool;
-    let mut _695: std::ptr::DynMetadata<dyn Sink>;
-    let mut _696: *const ();
-    let mut _697: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _698: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _699: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _700: *const A;
-    let mut _701: &A;
-    let mut _702: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _703: bool;
-    let mut _704: std::ptr::DynMetadata<dyn Sink>;
-    let mut _705: *const ();
-    let mut _706: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _707: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _708: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _709: *const A;
-    let mut _710: &A;
-    let mut _711: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _712: bool;
-    let mut _713: std::ptr::DynMetadata<dyn Sink>;
-    let mut _714: *const ();
-    let mut _715: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _716: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _717: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _718: *const A;
-    let mut _719: &A;
-    let mut _720: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _721: bool;
-    let mut _722: std::ptr::DynMetadata<dyn Sink>;
-    let mut _723: *const ();
-    let mut _724: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _725: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _726: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _727: *const A;
-    let mut _728: &A;
-    let mut _729: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _730: bool;
-    let mut _731: std::ptr::DynMetadata<dyn Sink>;
-    let mut _732: *const ();
-    let mut _733: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _734: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _735: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _736: *const A;
-    let mut _737: &A;
-    let mut _738: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _739: bool;
-    let mut _740: std::ptr::DynMetadata<dyn Sink>;
-    let mut _741: *const ();
-    let mut _742: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _743: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _744: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _745: *const A;
-    let mut _746: &A;
-    let mut _747: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _748: bool;
-    let mut _749: std::ptr::DynMetadata<dyn Sink>;
-    let mut _750: *const ();
-    let mut _751: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _752: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _753: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _754: *const A;
-    let mut _755: &A;
-    let mut _756: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _757: bool;
-    let mut _758: std::ptr::DynMetadata<dyn Sink>;
-    let mut _759: *const ();
-    let mut _760: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _761: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _762: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _763: *const A;
-    let mut _764: &A;
-    let mut _765: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _766: bool;
-    let mut _767: std::ptr::DynMetadata<dyn Sink>;
-    let mut _768: *const ();
-    let mut _769: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _770: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _771: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _772: *const A;
-    let mut _773: &A;
-    let mut _774: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _775: bool;
-    let mut _776: std::ptr::DynMetadata<dyn Sink>;
-    let mut _777: *const ();
-    let mut _778: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _779: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _780: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _781: *const A;
-    let mut _782: &A;
-    let mut _783: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _784: bool;
-    let mut _785: std::ptr::DynMetadata<dyn Sink>;
-    let mut _786: *const ();
-    let mut _787: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _788: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _789: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _790: *const A;
-    let mut _791: &A;
-    let mut _792: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _793: bool;
-    let mut _794: std::ptr::DynMetadata<dyn Sink>;
-    let mut _795: *const ();
-    let mut _796: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _797: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _798: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _799: *const A;
-    let mut _800: &A;
-    let mut _801: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _802: bool;
-    let mut _803: std::ptr::DynMetadata<dyn Sink>;
-    let mut _804: *const ();
-    let mut _805: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _806: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _807: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _808: *const A;
-    let mut _809: &A;
-    let mut _810: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _811: bool;
-    let mut _812: std::ptr::DynMetadata<dyn Sink>;
-    let mut _813: *const ();
-    let mut _814: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _815: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _816: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _817: *const A;
-    let mut _818: &A;
-    let mut _819: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _820: bool;
-    let mut _821: std::ptr::DynMetadata<dyn Sink>;
-    let mut _822: *const ();
-    let mut _823: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _824: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _825: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _826: *const A;
-    let mut _827: &A;
-    let mut _828: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _829: bool;
-    let mut _830: std::ptr::DynMetadata<dyn Sink>;
-    let mut _831: *const ();
-    let mut _832: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _833: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _834: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _835: *const A;
-    let mut _836: &A;
-    let mut _837: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _838: bool;
-    let mut _839: std::ptr::DynMetadata<dyn Sink>;
-    let mut _840: *const ();
-    let mut _841: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _842: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _843: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _844: *const A;
-    let mut _845: &A;
-    let mut _846: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _847: bool;
-    let mut _848: std::ptr::DynMetadata<dyn Sink>;
-    let mut _849: *const ();
-    let mut _850: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _851: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _852: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _853: *const A;
-    let mut _854: &A;
-    let mut _855: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _856: bool;
-    let mut _857: *const B;
-    let mut _858: &B;
-    let mut _859: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _860: bool;
+    let mut _501: *const for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _502: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _503: *const A;
+    let mut _504: &A;
+    let mut _505: *const B;
+    let mut _506: &B;
+    let mut _507: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _508: bool;
+    let mut _509: *const C;
+    let mut _510: &C;
+    let mut _511: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _512: bool;
     scope 1 {
         debug acc => _1;
         let _302: std::boxed::Box<dyn Sink>;
@@ -3508,14 +3160,9 @@ fn main() -> () {
         _323 = copy ((_4.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _3 = &(*_323);
         StorageDead(_5);
-        _398 = PtrMetadata(move _3);
-        _399 = move _398 as *const () (Transmute);
-        _400 = copy _399 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _401 = Offset(copy _400, const 3_usize);
-        _402 = copy (*_401);
-        _405 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _406 = Eq(copy _402, copy _405);
-        switchInt(copy _406) -> [1: bb272, otherwise: bb270];
+        _398 = move _3 as *const A (PtrToPtr);
+        _399 = &(*_398);
+        _2 = <A as Sink>::put(move _399, const 0_usize) -> [return: bb3, unwind: bb263];
     }
 
     bb3: {
@@ -3548,14 +3195,9 @@ fn main() -> () {
         _324 = copy ((_10.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _9 = &(*_324);
         StorageDead(_11);
-        _407 = PtrMetadata(move _9);
-        _408 = move _407 as *const () (Transmute);
-        _409 = copy _408 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _410 = Offset(copy _409, const 3_usize);
-        _411 = copy (*_410);
-        _414 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _415 = Eq(copy _411, copy _414);
-        switchInt(copy _415) -> [1: bb276, otherwise: bb274];
+        _400 = move _9 as *const A (PtrToPtr);
+        _401 = &(*_400);
+        _8 = <A as Sink>::put(move _401, const 0_usize) -> [return: bb7, unwind: bb262];
     }
 
     bb7: {
@@ -3588,14 +3230,9 @@ fn main() -> () {
         _325 = copy ((_16.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _15 = &(*_325);
         StorageDead(_17);
-        _416 = PtrMetadata(move _15);
-        _417 = move _416 as *const () (Transmute);
-        _418 = copy _417 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _419 = Offset(copy _418, const 3_usize);
-        _420 = copy (*_419);
-        _423 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _424 = Eq(copy _420, copy _423);
-        switchInt(copy _424) -> [1: bb280, otherwise: bb278];
+        _402 = move _15 as *const A (PtrToPtr);
+        _403 = &(*_402);
+        _14 = <A as Sink>::put(move _403, const 0_usize) -> [return: bb11, unwind: bb261];
     }
 
     bb11: {
@@ -3628,14 +3265,9 @@ fn main() -> () {
         _326 = copy ((_22.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _21 = &(*_326);
         StorageDead(_23);
-        _425 = PtrMetadata(move _21);
-        _426 = move _425 as *const () (Transmute);
-        _427 = copy _426 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _428 = Offset(copy _427, const 3_usize);
-        _429 = copy (*_428);
-        _432 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _433 = Eq(copy _429, copy _432);
-        switchInt(copy _433) -> [1: bb284, otherwise: bb282];
+        _404 = move _21 as *const A (PtrToPtr);
+        _405 = &(*_404);
+        _20 = <A as Sink>::put(move _405, const 0_usize) -> [return: bb15, unwind: bb260];
     }
 
     bb15: {
@@ -3668,14 +3300,9 @@ fn main() -> () {
         _327 = copy ((_28.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _27 = &(*_327);
         StorageDead(_29);
-        _434 = PtrMetadata(move _27);
-        _435 = move _434 as *const () (Transmute);
-        _436 = copy _435 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _437 = Offset(copy _436, const 3_usize);
-        _438 = copy (*_437);
-        _441 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _442 = Eq(copy _438, copy _441);
-        switchInt(copy _442) -> [1: bb288, otherwise: bb286];
+        _406 = move _27 as *const A (PtrToPtr);
+        _407 = &(*_406);
+        _26 = <A as Sink>::put(move _407, const 0_usize) -> [return: bb19, unwind: bb259];
     }
 
     bb19: {
@@ -3708,14 +3335,9 @@ fn main() -> () {
         _328 = copy ((_34.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _33 = &(*_328);
         StorageDead(_35);
-        _443 = PtrMetadata(move _33);
-        _444 = move _443 as *const () (Transmute);
-        _445 = copy _444 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _446 = Offset(copy _445, const 3_usize);
-        _447 = copy (*_446);
-        _450 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _451 = Eq(copy _447, copy _450);
-        switchInt(copy _451) -> [1: bb292, otherwise: bb290];
+        _408 = move _33 as *const A (PtrToPtr);
+        _409 = &(*_408);
+        _32 = <A as Sink>::put(move _409, const 0_usize) -> [return: bb23, unwind: bb258];
     }
 
     bb23: {
@@ -3748,14 +3370,9 @@ fn main() -> () {
         _329 = copy ((_40.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _39 = &(*_329);
         StorageDead(_41);
-        _452 = PtrMetadata(move _39);
-        _453 = move _452 as *const () (Transmute);
-        _454 = copy _453 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _455 = Offset(copy _454, const 3_usize);
-        _456 = copy (*_455);
-        _459 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _460 = Eq(copy _456, copy _459);
-        switchInt(copy _460) -> [1: bb296, otherwise: bb294];
+        _410 = move _39 as *const A (PtrToPtr);
+        _411 = &(*_410);
+        _38 = <A as Sink>::put(move _411, const 0_usize) -> [return: bb27, unwind: bb257];
     }
 
     bb27: {
@@ -3788,14 +3405,9 @@ fn main() -> () {
         _330 = copy ((_46.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _45 = &(*_330);
         StorageDead(_47);
-        _461 = PtrMetadata(move _45);
-        _462 = move _461 as *const () (Transmute);
-        _463 = copy _462 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _464 = Offset(copy _463, const 3_usize);
-        _465 = copy (*_464);
-        _468 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _469 = Eq(copy _465, copy _468);
-        switchInt(copy _469) -> [1: bb300, otherwise: bb298];
+        _412 = move _45 as *const A (PtrToPtr);
+        _413 = &(*_412);
+        _44 = <A as Sink>::put(move _413, const 0_usize) -> [return: bb31, unwind: bb256];
     }
 
     bb31: {
@@ -3828,14 +3440,9 @@ fn main() -> () {
         _331 = copy ((_52.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _51 = &(*_331);
         StorageDead(_53);
-        _470 = PtrMetadata(move _51);
-        _471 = move _470 as *const () (Transmute);
-        _472 = copy _471 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _473 = Offset(copy _472, const 3_usize);
-        _474 = copy (*_473);
-        _477 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _478 = Eq(copy _474, copy _477);
-        switchInt(copy _478) -> [1: bb304, otherwise: bb302];
+        _414 = move _51 as *const A (PtrToPtr);
+        _415 = &(*_414);
+        _50 = <A as Sink>::put(move _415, const 0_usize) -> [return: bb35, unwind: bb255];
     }
 
     bb35: {
@@ -3868,14 +3475,9 @@ fn main() -> () {
         _332 = copy ((_58.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _57 = &(*_332);
         StorageDead(_59);
-        _479 = PtrMetadata(move _57);
-        _480 = move _479 as *const () (Transmute);
-        _481 = copy _480 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _482 = Offset(copy _481, const 3_usize);
-        _483 = copy (*_482);
-        _486 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _487 = Eq(copy _483, copy _486);
-        switchInt(copy _487) -> [1: bb308, otherwise: bb306];
+        _416 = move _57 as *const A (PtrToPtr);
+        _417 = &(*_416);
+        _56 = <A as Sink>::put(move _417, const 0_usize) -> [return: bb39, unwind: bb254];
     }
 
     bb39: {
@@ -3908,14 +3510,9 @@ fn main() -> () {
         _333 = copy ((_64.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _63 = &(*_333);
         StorageDead(_65);
-        _488 = PtrMetadata(move _63);
-        _489 = move _488 as *const () (Transmute);
-        _490 = copy _489 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _491 = Offset(copy _490, const 3_usize);
-        _492 = copy (*_491);
-        _495 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _496 = Eq(copy _492, copy _495);
-        switchInt(copy _496) -> [1: bb312, otherwise: bb310];
+        _418 = move _63 as *const A (PtrToPtr);
+        _419 = &(*_418);
+        _62 = <A as Sink>::put(move _419, const 0_usize) -> [return: bb43, unwind: bb253];
     }
 
     bb43: {
@@ -3948,14 +3545,9 @@ fn main() -> () {
         _334 = copy ((_70.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _69 = &(*_334);
         StorageDead(_71);
-        _497 = PtrMetadata(move _69);
-        _498 = move _497 as *const () (Transmute);
-        _499 = copy _498 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _500 = Offset(copy _499, const 3_usize);
-        _501 = copy (*_500);
-        _504 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _505 = Eq(copy _501, copy _504);
-        switchInt(copy _505) -> [1: bb316, otherwise: bb314];
+        _420 = move _69 as *const A (PtrToPtr);
+        _421 = &(*_420);
+        _68 = <A as Sink>::put(move _421, const 0_usize) -> [return: bb47, unwind: bb252];
     }
 
     bb47: {
@@ -3988,14 +3580,9 @@ fn main() -> () {
         _335 = copy ((_76.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _75 = &(*_335);
         StorageDead(_77);
-        _506 = PtrMetadata(move _75);
-        _507 = move _506 as *const () (Transmute);
-        _508 = copy _507 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _509 = Offset(copy _508, const 3_usize);
-        _510 = copy (*_509);
-        _513 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _514 = Eq(copy _510, copy _513);
-        switchInt(copy _514) -> [1: bb320, otherwise: bb318];
+        _422 = move _75 as *const A (PtrToPtr);
+        _423 = &(*_422);
+        _74 = <A as Sink>::put(move _423, const 0_usize) -> [return: bb51, unwind: bb251];
     }
 
     bb51: {
@@ -4028,14 +3615,9 @@ fn main() -> () {
         _336 = copy ((_82.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _81 = &(*_336);
         StorageDead(_83);
-        _515 = PtrMetadata(move _81);
-        _516 = move _515 as *const () (Transmute);
-        _517 = copy _516 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _518 = Offset(copy _517, const 3_usize);
-        _519 = copy (*_518);
-        _522 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _523 = Eq(copy _519, copy _522);
-        switchInt(copy _523) -> [1: bb324, otherwise: bb322];
+        _424 = move _81 as *const A (PtrToPtr);
+        _425 = &(*_424);
+        _80 = <A as Sink>::put(move _425, const 0_usize) -> [return: bb55, unwind: bb250];
     }
 
     bb55: {
@@ -4068,14 +3650,9 @@ fn main() -> () {
         _337 = copy ((_88.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _87 = &(*_337);
         StorageDead(_89);
-        _524 = PtrMetadata(move _87);
-        _525 = move _524 as *const () (Transmute);
-        _526 = copy _525 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _527 = Offset(copy _526, const 3_usize);
-        _528 = copy (*_527);
-        _531 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _532 = Eq(copy _528, copy _531);
-        switchInt(copy _532) -> [1: bb328, otherwise: bb326];
+        _426 = move _87 as *const A (PtrToPtr);
+        _427 = &(*_426);
+        _86 = <A as Sink>::put(move _427, const 0_usize) -> [return: bb59, unwind: bb249];
     }
 
     bb59: {
@@ -4108,14 +3685,9 @@ fn main() -> () {
         _338 = copy ((_94.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _93 = &(*_338);
         StorageDead(_95);
-        _533 = PtrMetadata(move _93);
-        _534 = move _533 as *const () (Transmute);
-        _535 = copy _534 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _536 = Offset(copy _535, const 3_usize);
-        _537 = copy (*_536);
-        _540 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _541 = Eq(copy _537, copy _540);
-        switchInt(copy _541) -> [1: bb332, otherwise: bb330];
+        _428 = move _93 as *const A (PtrToPtr);
+        _429 = &(*_428);
+        _92 = <A as Sink>::put(move _429, const 0_usize) -> [return: bb63, unwind: bb248];
     }
 
     bb63: {
@@ -4148,14 +3720,9 @@ fn main() -> () {
         _339 = copy ((_100.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _99 = &(*_339);
         StorageDead(_101);
-        _542 = PtrMetadata(move _99);
-        _543 = move _542 as *const () (Transmute);
-        _544 = copy _543 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _545 = Offset(copy _544, const 3_usize);
-        _546 = copy (*_545);
-        _549 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _550 = Eq(copy _546, copy _549);
-        switchInt(copy _550) -> [1: bb336, otherwise: bb334];
+        _430 = move _99 as *const A (PtrToPtr);
+        _431 = &(*_430);
+        _98 = <A as Sink>::put(move _431, const 0_usize) -> [return: bb67, unwind: bb247];
     }
 
     bb67: {
@@ -4188,14 +3755,9 @@ fn main() -> () {
         _340 = copy ((_106.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _105 = &(*_340);
         StorageDead(_107);
-        _551 = PtrMetadata(move _105);
-        _552 = move _551 as *const () (Transmute);
-        _553 = copy _552 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _554 = Offset(copy _553, const 3_usize);
-        _555 = copy (*_554);
-        _558 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _559 = Eq(copy _555, copy _558);
-        switchInt(copy _559) -> [1: bb340, otherwise: bb338];
+        _432 = move _105 as *const A (PtrToPtr);
+        _433 = &(*_432);
+        _104 = <A as Sink>::put(move _433, const 0_usize) -> [return: bb71, unwind: bb246];
     }
 
     bb71: {
@@ -4228,14 +3790,9 @@ fn main() -> () {
         _341 = copy ((_112.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _111 = &(*_341);
         StorageDead(_113);
-        _560 = PtrMetadata(move _111);
-        _561 = move _560 as *const () (Transmute);
-        _562 = copy _561 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _563 = Offset(copy _562, const 3_usize);
-        _564 = copy (*_563);
-        _567 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _568 = Eq(copy _564, copy _567);
-        switchInt(copy _568) -> [1: bb344, otherwise: bb342];
+        _434 = move _111 as *const A (PtrToPtr);
+        _435 = &(*_434);
+        _110 = <A as Sink>::put(move _435, const 0_usize) -> [return: bb75, unwind: bb245];
     }
 
     bb75: {
@@ -4268,14 +3825,9 @@ fn main() -> () {
         _342 = copy ((_118.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _117 = &(*_342);
         StorageDead(_119);
-        _569 = PtrMetadata(move _117);
-        _570 = move _569 as *const () (Transmute);
-        _571 = copy _570 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _572 = Offset(copy _571, const 3_usize);
-        _573 = copy (*_572);
-        _576 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _577 = Eq(copy _573, copy _576);
-        switchInt(copy _577) -> [1: bb348, otherwise: bb346];
+        _436 = move _117 as *const A (PtrToPtr);
+        _437 = &(*_436);
+        _116 = <A as Sink>::put(move _437, const 0_usize) -> [return: bb79, unwind: bb244];
     }
 
     bb79: {
@@ -4308,14 +3860,9 @@ fn main() -> () {
         _343 = copy ((_124.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _123 = &(*_343);
         StorageDead(_125);
-        _578 = PtrMetadata(move _123);
-        _579 = move _578 as *const () (Transmute);
-        _580 = copy _579 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _581 = Offset(copy _580, const 3_usize);
-        _582 = copy (*_581);
-        _585 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _586 = Eq(copy _582, copy _585);
-        switchInt(copy _586) -> [1: bb352, otherwise: bb350];
+        _438 = move _123 as *const A (PtrToPtr);
+        _439 = &(*_438);
+        _122 = <A as Sink>::put(move _439, const 0_usize) -> [return: bb83, unwind: bb243];
     }
 
     bb83: {
@@ -4348,14 +3895,9 @@ fn main() -> () {
         _344 = copy ((_130.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _129 = &(*_344);
         StorageDead(_131);
-        _587 = PtrMetadata(move _129);
-        _588 = move _587 as *const () (Transmute);
-        _589 = copy _588 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _590 = Offset(copy _589, const 3_usize);
-        _591 = copy (*_590);
-        _594 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _595 = Eq(copy _591, copy _594);
-        switchInt(copy _595) -> [1: bb356, otherwise: bb354];
+        _440 = move _129 as *const A (PtrToPtr);
+        _441 = &(*_440);
+        _128 = <A as Sink>::put(move _441, const 0_usize) -> [return: bb87, unwind: bb242];
     }
 
     bb87: {
@@ -4388,14 +3930,9 @@ fn main() -> () {
         _345 = copy ((_136.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _135 = &(*_345);
         StorageDead(_137);
-        _596 = PtrMetadata(move _135);
-        _597 = move _596 as *const () (Transmute);
-        _598 = copy _597 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _599 = Offset(copy _598, const 3_usize);
-        _600 = copy (*_599);
-        _603 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _604 = Eq(copy _600, copy _603);
-        switchInt(copy _604) -> [1: bb360, otherwise: bb358];
+        _442 = move _135 as *const A (PtrToPtr);
+        _443 = &(*_442);
+        _134 = <A as Sink>::put(move _443, const 0_usize) -> [return: bb91, unwind: bb241];
     }
 
     bb91: {
@@ -4428,14 +3965,9 @@ fn main() -> () {
         _346 = copy ((_142.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _141 = &(*_346);
         StorageDead(_143);
-        _605 = PtrMetadata(move _141);
-        _606 = move _605 as *const () (Transmute);
-        _607 = copy _606 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _608 = Offset(copy _607, const 3_usize);
-        _609 = copy (*_608);
-        _612 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _613 = Eq(copy _609, copy _612);
-        switchInt(copy _613) -> [1: bb364, otherwise: bb362];
+        _444 = move _141 as *const A (PtrToPtr);
+        _445 = &(*_444);
+        _140 = <A as Sink>::put(move _445, const 0_usize) -> [return: bb95, unwind: bb240];
     }
 
     bb95: {
@@ -4468,14 +4000,9 @@ fn main() -> () {
         _347 = copy ((_148.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _147 = &(*_347);
         StorageDead(_149);
-        _614 = PtrMetadata(move _147);
-        _615 = move _614 as *const () (Transmute);
-        _616 = copy _615 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _617 = Offset(copy _616, const 3_usize);
-        _618 = copy (*_617);
-        _621 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _622 = Eq(copy _618, copy _621);
-        switchInt(copy _622) -> [1: bb368, otherwise: bb366];
+        _446 = move _147 as *const A (PtrToPtr);
+        _447 = &(*_446);
+        _146 = <A as Sink>::put(move _447, const 0_usize) -> [return: bb99, unwind: bb239];
     }
 
     bb99: {
@@ -4508,14 +4035,9 @@ fn main() -> () {
         _348 = copy ((_154.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _153 = &(*_348);
         StorageDead(_155);
-        _623 = PtrMetadata(move _153);
-        _624 = move _623 as *const () (Transmute);
-        _625 = copy _624 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _626 = Offset(copy _625, const 3_usize);
-        _627 = copy (*_626);
-        _630 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _631 = Eq(copy _627, copy _630);
-        switchInt(copy _631) -> [1: bb372, otherwise: bb370];
+        _448 = move _153 as *const A (PtrToPtr);
+        _449 = &(*_448);
+        _152 = <A as Sink>::put(move _449, const 0_usize) -> [return: bb103, unwind: bb238];
     }
 
     bb103: {
@@ -4548,14 +4070,9 @@ fn main() -> () {
         _349 = copy ((_160.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _159 = &(*_349);
         StorageDead(_161);
-        _632 = PtrMetadata(move _159);
-        _633 = move _632 as *const () (Transmute);
-        _634 = copy _633 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _635 = Offset(copy _634, const 3_usize);
-        _636 = copy (*_635);
-        _639 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _640 = Eq(copy _636, copy _639);
-        switchInt(copy _640) -> [1: bb376, otherwise: bb374];
+        _450 = move _159 as *const A (PtrToPtr);
+        _451 = &(*_450);
+        _158 = <A as Sink>::put(move _451, const 0_usize) -> [return: bb107, unwind: bb237];
     }
 
     bb107: {
@@ -4588,14 +4105,9 @@ fn main() -> () {
         _350 = copy ((_166.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _165 = &(*_350);
         StorageDead(_167);
-        _641 = PtrMetadata(move _165);
-        _642 = move _641 as *const () (Transmute);
-        _643 = copy _642 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _644 = Offset(copy _643, const 3_usize);
-        _645 = copy (*_644);
-        _648 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _649 = Eq(copy _645, copy _648);
-        switchInt(copy _649) -> [1: bb380, otherwise: bb378];
+        _452 = move _165 as *const A (PtrToPtr);
+        _453 = &(*_452);
+        _164 = <A as Sink>::put(move _453, const 0_usize) -> [return: bb111, unwind: bb236];
     }
 
     bb111: {
@@ -4628,14 +4140,9 @@ fn main() -> () {
         _351 = copy ((_172.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _171 = &(*_351);
         StorageDead(_173);
-        _650 = PtrMetadata(move _171);
-        _651 = move _650 as *const () (Transmute);
-        _652 = copy _651 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _653 = Offset(copy _652, const 3_usize);
-        _654 = copy (*_653);
-        _657 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _658 = Eq(copy _654, copy _657);
-        switchInt(copy _658) -> [1: bb384, otherwise: bb382];
+        _454 = move _171 as *const A (PtrToPtr);
+        _455 = &(*_454);
+        _170 = <A as Sink>::put(move _455, const 0_usize) -> [return: bb115, unwind: bb235];
     }
 
     bb115: {
@@ -4668,14 +4175,9 @@ fn main() -> () {
         _352 = copy ((_178.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _177 = &(*_352);
         StorageDead(_179);
-        _659 = PtrMetadata(move _177);
-        _660 = move _659 as *const () (Transmute);
-        _661 = copy _660 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _662 = Offset(copy _661, const 3_usize);
-        _663 = copy (*_662);
-        _666 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _667 = Eq(copy _663, copy _666);
-        switchInt(copy _667) -> [1: bb388, otherwise: bb386];
+        _456 = move _177 as *const A (PtrToPtr);
+        _457 = &(*_456);
+        _176 = <A as Sink>::put(move _457, const 0_usize) -> [return: bb119, unwind: bb234];
     }
 
     bb119: {
@@ -4708,14 +4210,9 @@ fn main() -> () {
         _353 = copy ((_184.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _183 = &(*_353);
         StorageDead(_185);
-        _668 = PtrMetadata(move _183);
-        _669 = move _668 as *const () (Transmute);
-        _670 = copy _669 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _671 = Offset(copy _670, const 3_usize);
-        _672 = copy (*_671);
-        _675 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _676 = Eq(copy _672, copy _675);
-        switchInt(copy _676) -> [1: bb392, otherwise: bb390];
+        _458 = move _183 as *const A (PtrToPtr);
+        _459 = &(*_458);
+        _182 = <A as Sink>::put(move _459, const 0_usize) -> [return: bb123, unwind: bb233];
     }
 
     bb123: {
@@ -4748,14 +4245,9 @@ fn main() -> () {
         _354 = copy ((_190.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _189 = &(*_354);
         StorageDead(_191);
-        _677 = PtrMetadata(move _189);
-        _678 = move _677 as *const () (Transmute);
-        _679 = copy _678 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _680 = Offset(copy _679, const 3_usize);
-        _681 = copy (*_680);
-        _684 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _685 = Eq(copy _681, copy _684);
-        switchInt(copy _685) -> [1: bb396, otherwise: bb394];
+        _460 = move _189 as *const A (PtrToPtr);
+        _461 = &(*_460);
+        _188 = <A as Sink>::put(move _461, const 0_usize) -> [return: bb127, unwind: bb232];
     }
 
     bb127: {
@@ -4788,14 +4280,9 @@ fn main() -> () {
         _355 = copy ((_196.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _195 = &(*_355);
         StorageDead(_197);
-        _686 = PtrMetadata(move _195);
-        _687 = move _686 as *const () (Transmute);
-        _688 = copy _687 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _689 = Offset(copy _688, const 3_usize);
-        _690 = copy (*_689);
-        _693 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _694 = Eq(copy _690, copy _693);
-        switchInt(copy _694) -> [1: bb400, otherwise: bb398];
+        _462 = move _195 as *const A (PtrToPtr);
+        _463 = &(*_462);
+        _194 = <A as Sink>::put(move _463, const 0_usize) -> [return: bb131, unwind: bb231];
     }
 
     bb131: {
@@ -4828,14 +4315,9 @@ fn main() -> () {
         _356 = copy ((_202.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _201 = &(*_356);
         StorageDead(_203);
-        _695 = PtrMetadata(move _201);
-        _696 = move _695 as *const () (Transmute);
-        _697 = copy _696 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _698 = Offset(copy _697, const 3_usize);
-        _699 = copy (*_698);
-        _702 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _703 = Eq(copy _699, copy _702);
-        switchInt(copy _703) -> [1: bb404, otherwise: bb402];
+        _464 = move _201 as *const A (PtrToPtr);
+        _465 = &(*_464);
+        _200 = <A as Sink>::put(move _465, const 0_usize) -> [return: bb135, unwind: bb230];
     }
 
     bb135: {
@@ -4868,14 +4350,9 @@ fn main() -> () {
         _357 = copy ((_208.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _207 = &(*_357);
         StorageDead(_209);
-        _704 = PtrMetadata(move _207);
-        _705 = move _704 as *const () (Transmute);
-        _706 = copy _705 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _707 = Offset(copy _706, const 3_usize);
-        _708 = copy (*_707);
-        _711 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _712 = Eq(copy _708, copy _711);
-        switchInt(copy _712) -> [1: bb408, otherwise: bb406];
+        _466 = move _207 as *const A (PtrToPtr);
+        _467 = &(*_466);
+        _206 = <A as Sink>::put(move _467, const 0_usize) -> [return: bb139, unwind: bb229];
     }
 
     bb139: {
@@ -4908,14 +4385,9 @@ fn main() -> () {
         _358 = copy ((_214.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _213 = &(*_358);
         StorageDead(_215);
-        _713 = PtrMetadata(move _213);
-        _714 = move _713 as *const () (Transmute);
-        _715 = copy _714 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _716 = Offset(copy _715, const 3_usize);
-        _717 = copy (*_716);
-        _720 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _721 = Eq(copy _717, copy _720);
-        switchInt(copy _721) -> [1: bb412, otherwise: bb410];
+        _468 = move _213 as *const A (PtrToPtr);
+        _469 = &(*_468);
+        _212 = <A as Sink>::put(move _469, const 0_usize) -> [return: bb143, unwind: bb228];
     }
 
     bb143: {
@@ -4948,14 +4420,9 @@ fn main() -> () {
         _359 = copy ((_220.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _219 = &(*_359);
         StorageDead(_221);
-        _722 = PtrMetadata(move _219);
-        _723 = move _722 as *const () (Transmute);
-        _724 = copy _723 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _725 = Offset(copy _724, const 3_usize);
-        _726 = copy (*_725);
-        _729 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _730 = Eq(copy _726, copy _729);
-        switchInt(copy _730) -> [1: bb416, otherwise: bb414];
+        _470 = move _219 as *const A (PtrToPtr);
+        _471 = &(*_470);
+        _218 = <A as Sink>::put(move _471, const 0_usize) -> [return: bb147, unwind: bb227];
     }
 
     bb147: {
@@ -4988,14 +4455,9 @@ fn main() -> () {
         _360 = copy ((_226.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _225 = &(*_360);
         StorageDead(_227);
-        _731 = PtrMetadata(move _225);
-        _732 = move _731 as *const () (Transmute);
-        _733 = copy _732 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _734 = Offset(copy _733, const 3_usize);
-        _735 = copy (*_734);
-        _738 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _739 = Eq(copy _735, copy _738);
-        switchInt(copy _739) -> [1: bb420, otherwise: bb418];
+        _472 = move _225 as *const A (PtrToPtr);
+        _473 = &(*_472);
+        _224 = <A as Sink>::put(move _473, const 0_usize) -> [return: bb151, unwind: bb226];
     }
 
     bb151: {
@@ -5028,14 +4490,9 @@ fn main() -> () {
         _361 = copy ((_232.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _231 = &(*_361);
         StorageDead(_233);
-        _740 = PtrMetadata(move _231);
-        _741 = move _740 as *const () (Transmute);
-        _742 = copy _741 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _743 = Offset(copy _742, const 3_usize);
-        _744 = copy (*_743);
-        _747 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _748 = Eq(copy _744, copy _747);
-        switchInt(copy _748) -> [1: bb424, otherwise: bb422];
+        _474 = move _231 as *const A (PtrToPtr);
+        _475 = &(*_474);
+        _230 = <A as Sink>::put(move _475, const 0_usize) -> [return: bb155, unwind: bb225];
     }
 
     bb155: {
@@ -5068,14 +4525,9 @@ fn main() -> () {
         _362 = copy ((_238.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _237 = &(*_362);
         StorageDead(_239);
-        _749 = PtrMetadata(move _237);
-        _750 = move _749 as *const () (Transmute);
-        _751 = copy _750 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _752 = Offset(copy _751, const 3_usize);
-        _753 = copy (*_752);
-        _756 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _757 = Eq(copy _753, copy _756);
-        switchInt(copy _757) -> [1: bb428, otherwise: bb426];
+        _476 = move _237 as *const A (PtrToPtr);
+        _477 = &(*_476);
+        _236 = <A as Sink>::put(move _477, const 0_usize) -> [return: bb159, unwind: bb224];
     }
 
     bb159: {
@@ -5108,14 +4560,9 @@ fn main() -> () {
         _363 = copy ((_244.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _243 = &(*_363);
         StorageDead(_245);
-        _758 = PtrMetadata(move _243);
-        _759 = move _758 as *const () (Transmute);
-        _760 = copy _759 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _761 = Offset(copy _760, const 3_usize);
-        _762 = copy (*_761);
-        _765 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _766 = Eq(copy _762, copy _765);
-        switchInt(copy _766) -> [1: bb432, otherwise: bb430];
+        _478 = move _243 as *const A (PtrToPtr);
+        _479 = &(*_478);
+        _242 = <A as Sink>::put(move _479, const 0_usize) -> [return: bb163, unwind: bb223];
     }
 
     bb163: {
@@ -5148,14 +4595,9 @@ fn main() -> () {
         _364 = copy ((_250.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _249 = &(*_364);
         StorageDead(_251);
-        _767 = PtrMetadata(move _249);
-        _768 = move _767 as *const () (Transmute);
-        _769 = copy _768 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _770 = Offset(copy _769, const 3_usize);
-        _771 = copy (*_770);
-        _774 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _775 = Eq(copy _771, copy _774);
-        switchInt(copy _775) -> [1: bb436, otherwise: bb434];
+        _480 = move _249 as *const A (PtrToPtr);
+        _481 = &(*_480);
+        _248 = <A as Sink>::put(move _481, const 0_usize) -> [return: bb167, unwind: bb222];
     }
 
     bb167: {
@@ -5188,14 +4630,9 @@ fn main() -> () {
         _365 = copy ((_256.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _255 = &(*_365);
         StorageDead(_257);
-        _776 = PtrMetadata(move _255);
-        _777 = move _776 as *const () (Transmute);
-        _778 = copy _777 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _779 = Offset(copy _778, const 3_usize);
-        _780 = copy (*_779);
-        _783 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _784 = Eq(copy _780, copy _783);
-        switchInt(copy _784) -> [1: bb440, otherwise: bb438];
+        _482 = move _255 as *const A (PtrToPtr);
+        _483 = &(*_482);
+        _254 = <A as Sink>::put(move _483, const 0_usize) -> [return: bb171, unwind: bb221];
     }
 
     bb171: {
@@ -5228,14 +4665,9 @@ fn main() -> () {
         _366 = copy ((_262.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _261 = &(*_366);
         StorageDead(_263);
-        _785 = PtrMetadata(move _261);
-        _786 = move _785 as *const () (Transmute);
-        _787 = copy _786 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _788 = Offset(copy _787, const 3_usize);
-        _789 = copy (*_788);
-        _792 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _793 = Eq(copy _789, copy _792);
-        switchInt(copy _793) -> [1: bb444, otherwise: bb442];
+        _484 = move _261 as *const A (PtrToPtr);
+        _485 = &(*_484);
+        _260 = <A as Sink>::put(move _485, const 0_usize) -> [return: bb175, unwind: bb220];
     }
 
     bb175: {
@@ -5268,14 +4700,9 @@ fn main() -> () {
         _367 = copy ((_268.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _267 = &(*_367);
         StorageDead(_269);
-        _794 = PtrMetadata(move _267);
-        _795 = move _794 as *const () (Transmute);
-        _796 = copy _795 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _797 = Offset(copy _796, const 3_usize);
-        _798 = copy (*_797);
-        _801 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _802 = Eq(copy _798, copy _801);
-        switchInt(copy _802) -> [1: bb448, otherwise: bb446];
+        _486 = move _267 as *const A (PtrToPtr);
+        _487 = &(*_486);
+        _266 = <A as Sink>::put(move _487, const 0_usize) -> [return: bb179, unwind: bb219];
     }
 
     bb179: {
@@ -5308,14 +4735,9 @@ fn main() -> () {
         _368 = copy ((_274.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _273 = &(*_368);
         StorageDead(_275);
-        _803 = PtrMetadata(move _273);
-        _804 = move _803 as *const () (Transmute);
-        _805 = copy _804 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _806 = Offset(copy _805, const 3_usize);
-        _807 = copy (*_806);
-        _810 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _811 = Eq(copy _807, copy _810);
-        switchInt(copy _811) -> [1: bb452, otherwise: bb450];
+        _488 = move _273 as *const A (PtrToPtr);
+        _489 = &(*_488);
+        _272 = <A as Sink>::put(move _489, const 0_usize) -> [return: bb183, unwind: bb218];
     }
 
     bb183: {
@@ -5348,14 +4770,9 @@ fn main() -> () {
         _369 = copy ((_280.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _279 = &(*_369);
         StorageDead(_281);
-        _812 = PtrMetadata(move _279);
-        _813 = move _812 as *const () (Transmute);
-        _814 = copy _813 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _815 = Offset(copy _814, const 3_usize);
-        _816 = copy (*_815);
-        _819 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _820 = Eq(copy _816, copy _819);
-        switchInt(copy _820) -> [1: bb456, otherwise: bb454];
+        _490 = move _279 as *const A (PtrToPtr);
+        _491 = &(*_490);
+        _278 = <A as Sink>::put(move _491, const 0_usize) -> [return: bb187, unwind: bb217];
     }
 
     bb187: {
@@ -5388,14 +4805,9 @@ fn main() -> () {
         _370 = copy ((_286.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _285 = &(*_370);
         StorageDead(_287);
-        _821 = PtrMetadata(move _285);
-        _822 = move _821 as *const () (Transmute);
-        _823 = copy _822 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _824 = Offset(copy _823, const 3_usize);
-        _825 = copy (*_824);
-        _828 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _829 = Eq(copy _825, copy _828);
-        switchInt(copy _829) -> [1: bb460, otherwise: bb458];
+        _492 = move _285 as *const A (PtrToPtr);
+        _493 = &(*_492);
+        _284 = <A as Sink>::put(move _493, const 0_usize) -> [return: bb191, unwind: bb216];
     }
 
     bb191: {
@@ -5428,14 +4840,9 @@ fn main() -> () {
         _371 = copy ((_292.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _291 = &(*_371);
         StorageDead(_293);
-        _830 = PtrMetadata(move _291);
-        _831 = move _830 as *const () (Transmute);
-        _832 = copy _831 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _833 = Offset(copy _832, const 3_usize);
-        _834 = copy (*_833);
-        _837 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _838 = Eq(copy _834, copy _837);
-        switchInt(copy _838) -> [1: bb464, otherwise: bb462];
+        _494 = move _291 as *const A (PtrToPtr);
+        _495 = &(*_494);
+        _290 = <A as Sink>::put(move _495, const 0_usize) -> [return: bb195, unwind: bb215];
     }
 
     bb195: {
@@ -5468,14 +4875,9 @@ fn main() -> () {
         _372 = copy ((_298.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _297 = &(*_372);
         StorageDead(_299);
-        _839 = PtrMetadata(move _297);
-        _840 = move _839 as *const () (Transmute);
-        _841 = copy _840 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _842 = Offset(copy _841, const 3_usize);
-        _843 = copy (*_842);
-        _846 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _847 = Eq(copy _843, copy _846);
-        switchInt(copy _847) -> [1: bb468, otherwise: bb466];
+        _496 = move _297 as *const A (PtrToPtr);
+        _497 = &(*_496);
+        _296 = <A as Sink>::put(move _497, const 0_usize) -> [return: bb199, unwind: bb214];
     }
 
     bb199: {
@@ -5508,15 +4910,15 @@ fn main() -> () {
         StorageLive(_307);
         _373 = copy ((_302.0: std::ptr::Unique<dyn Sink>).0: std::ptr::NonNull<dyn Sink>) as *const dyn Sink (Transmute);
         _307 = &(*_373);
-        _848 = PtrMetadata(move _307);
-        _849 = move _848 as *const () (Transmute);
-        _850 = copy _849 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
-        _851 = Offset(copy _850, const 3_usize);
-        _852 = copy (*_851);
-        _855 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _859 = <B as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _860 = Eq(copy _852, copy _859);
-        switchInt(copy _860) -> [1: bb475, otherwise: bb473];
+        _498 = PtrMetadata(move _307);
+        _499 = move _498 as *const () (Transmute);
+        _500 = copy _499 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
+        _501 = Offset(copy _500, const 3_usize);
+        _502 = copy (*_501);
+        _507 = <B as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
+        _511 = <C as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
+        _512 = Eq(copy _502, copy _511);
+        switchInt(copy _512) -> [1: bb275, otherwise: bb273];
     }
 
     bb203: {
@@ -5888,936 +5290,38 @@ fn main() -> () {
     }
 
     bb269: {
-        goto -> bb3;
+        goto -> bb203;
     }
 
     bb270: {
-        _2 = <dyn Sink as Sink>::put(move _3, const 0_usize) -> [return: bb269, unwind: bb263];
+        _503 = move _307 as *const A (PtrToPtr);
+        _504 = &(*_503);
+        _306 = <A as Sink>::put(move _504, const 1_usize) -> [return: bb269, unwind: bb213];
     }
 
     bb271: {
-        goto -> bb3;
+        goto -> bb203;
     }
 
     bb272: {
-        _403 = move _3 as *const A (PtrToPtr);
-        _404 = &(*_403);
-        _2 = <A as Sink>::put(move _404, const 0_usize) -> [return: bb271, unwind: bb263];
+        _505 = move _307 as *const B (PtrToPtr);
+        _506 = &(*_505);
+        _306 = <B as Sink>::put(move _506, const 1_usize) -> [return: bb271, unwind: bb213];
     }
 
     bb273: {
-        goto -> bb7;
+        _508 = Eq(copy _502, copy _507);
+        switchInt(copy _508) -> [1: bb272, otherwise: bb270];
     }
 
     bb274: {
-        _8 = <dyn Sink as Sink>::put(move _9, const 0_usize) -> [return: bb273, unwind: bb262];
+        goto -> bb203;
     }
 
     bb275: {
-        goto -> bb7;
-    }
-
-    bb276: {
-        _412 = move _9 as *const A (PtrToPtr);
-        _413 = &(*_412);
-        _8 = <A as Sink>::put(move _413, const 0_usize) -> [return: bb275, unwind: bb262];
-    }
-
-    bb277: {
-        goto -> bb11;
-    }
-
-    bb278: {
-        _14 = <dyn Sink as Sink>::put(move _15, const 0_usize) -> [return: bb277, unwind: bb261];
-    }
-
-    bb279: {
-        goto -> bb11;
-    }
-
-    bb280: {
-        _421 = move _15 as *const A (PtrToPtr);
-        _422 = &(*_421);
-        _14 = <A as Sink>::put(move _422, const 0_usize) -> [return: bb279, unwind: bb261];
-    }
-
-    bb281: {
-        goto -> bb15;
-    }
-
-    bb282: {
-        _20 = <dyn Sink as Sink>::put(move _21, const 0_usize) -> [return: bb281, unwind: bb260];
-    }
-
-    bb283: {
-        goto -> bb15;
-    }
-
-    bb284: {
-        _430 = move _21 as *const A (PtrToPtr);
-        _431 = &(*_430);
-        _20 = <A as Sink>::put(move _431, const 0_usize) -> [return: bb283, unwind: bb260];
-    }
-
-    bb285: {
-        goto -> bb19;
-    }
-
-    bb286: {
-        _26 = <dyn Sink as Sink>::put(move _27, const 0_usize) -> [return: bb285, unwind: bb259];
-    }
-
-    bb287: {
-        goto -> bb19;
-    }
-
-    bb288: {
-        _439 = move _27 as *const A (PtrToPtr);
-        _440 = &(*_439);
-        _26 = <A as Sink>::put(move _440, const 0_usize) -> [return: bb287, unwind: bb259];
-    }
-
-    bb289: {
-        goto -> bb23;
-    }
-
-    bb290: {
-        _32 = <dyn Sink as Sink>::put(move _33, const 0_usize) -> [return: bb289, unwind: bb258];
-    }
-
-    bb291: {
-        goto -> bb23;
-    }
-
-    bb292: {
-        _448 = move _33 as *const A (PtrToPtr);
-        _449 = &(*_448);
-        _32 = <A as Sink>::put(move _449, const 0_usize) -> [return: bb291, unwind: bb258];
-    }
-
-    bb293: {
-        goto -> bb27;
-    }
-
-    bb294: {
-        _38 = <dyn Sink as Sink>::put(move _39, const 0_usize) -> [return: bb293, unwind: bb257];
-    }
-
-    bb295: {
-        goto -> bb27;
-    }
-
-    bb296: {
-        _457 = move _39 as *const A (PtrToPtr);
-        _458 = &(*_457);
-        _38 = <A as Sink>::put(move _458, const 0_usize) -> [return: bb295, unwind: bb257];
-    }
-
-    bb297: {
-        goto -> bb31;
-    }
-
-    bb298: {
-        _44 = <dyn Sink as Sink>::put(move _45, const 0_usize) -> [return: bb297, unwind: bb256];
-    }
-
-    bb299: {
-        goto -> bb31;
-    }
-
-    bb300: {
-        _466 = move _45 as *const A (PtrToPtr);
-        _467 = &(*_466);
-        _44 = <A as Sink>::put(move _467, const 0_usize) -> [return: bb299, unwind: bb256];
-    }
-
-    bb301: {
-        goto -> bb35;
-    }
-
-    bb302: {
-        _50 = <dyn Sink as Sink>::put(move _51, const 0_usize) -> [return: bb301, unwind: bb255];
-    }
-
-    bb303: {
-        goto -> bb35;
-    }
-
-    bb304: {
-        _475 = move _51 as *const A (PtrToPtr);
-        _476 = &(*_475);
-        _50 = <A as Sink>::put(move _476, const 0_usize) -> [return: bb303, unwind: bb255];
-    }
-
-    bb305: {
-        goto -> bb39;
-    }
-
-    bb306: {
-        _56 = <dyn Sink as Sink>::put(move _57, const 0_usize) -> [return: bb305, unwind: bb254];
-    }
-
-    bb307: {
-        goto -> bb39;
-    }
-
-    bb308: {
-        _484 = move _57 as *const A (PtrToPtr);
-        _485 = &(*_484);
-        _56 = <A as Sink>::put(move _485, const 0_usize) -> [return: bb307, unwind: bb254];
-    }
-
-    bb309: {
-        goto -> bb43;
-    }
-
-    bb310: {
-        _62 = <dyn Sink as Sink>::put(move _63, const 0_usize) -> [return: bb309, unwind: bb253];
-    }
-
-    bb311: {
-        goto -> bb43;
-    }
-
-    bb312: {
-        _493 = move _63 as *const A (PtrToPtr);
-        _494 = &(*_493);
-        _62 = <A as Sink>::put(move _494, const 0_usize) -> [return: bb311, unwind: bb253];
-    }
-
-    bb313: {
-        goto -> bb47;
-    }
-
-    bb314: {
-        _68 = <dyn Sink as Sink>::put(move _69, const 0_usize) -> [return: bb313, unwind: bb252];
-    }
-
-    bb315: {
-        goto -> bb47;
-    }
-
-    bb316: {
-        _502 = move _69 as *const A (PtrToPtr);
-        _503 = &(*_502);
-        _68 = <A as Sink>::put(move _503, const 0_usize) -> [return: bb315, unwind: bb252];
-    }
-
-    bb317: {
-        goto -> bb51;
-    }
-
-    bb318: {
-        _74 = <dyn Sink as Sink>::put(move _75, const 0_usize) -> [return: bb317, unwind: bb251];
-    }
-
-    bb319: {
-        goto -> bb51;
-    }
-
-    bb320: {
-        _511 = move _75 as *const A (PtrToPtr);
-        _512 = &(*_511);
-        _74 = <A as Sink>::put(move _512, const 0_usize) -> [return: bb319, unwind: bb251];
-    }
-
-    bb321: {
-        goto -> bb55;
-    }
-
-    bb322: {
-        _80 = <dyn Sink as Sink>::put(move _81, const 0_usize) -> [return: bb321, unwind: bb250];
-    }
-
-    bb323: {
-        goto -> bb55;
-    }
-
-    bb324: {
-        _520 = move _81 as *const A (PtrToPtr);
-        _521 = &(*_520);
-        _80 = <A as Sink>::put(move _521, const 0_usize) -> [return: bb323, unwind: bb250];
-    }
-
-    bb325: {
-        goto -> bb59;
-    }
-
-    bb326: {
-        _86 = <dyn Sink as Sink>::put(move _87, const 0_usize) -> [return: bb325, unwind: bb249];
-    }
-
-    bb327: {
-        goto -> bb59;
-    }
-
-    bb328: {
-        _529 = move _87 as *const A (PtrToPtr);
-        _530 = &(*_529);
-        _86 = <A as Sink>::put(move _530, const 0_usize) -> [return: bb327, unwind: bb249];
-    }
-
-    bb329: {
-        goto -> bb63;
-    }
-
-    bb330: {
-        _92 = <dyn Sink as Sink>::put(move _93, const 0_usize) -> [return: bb329, unwind: bb248];
-    }
-
-    bb331: {
-        goto -> bb63;
-    }
-
-    bb332: {
-        _538 = move _93 as *const A (PtrToPtr);
-        _539 = &(*_538);
-        _92 = <A as Sink>::put(move _539, const 0_usize) -> [return: bb331, unwind: bb248];
-    }
-
-    bb333: {
-        goto -> bb67;
-    }
-
-    bb334: {
-        _98 = <dyn Sink as Sink>::put(move _99, const 0_usize) -> [return: bb333, unwind: bb247];
-    }
-
-    bb335: {
-        goto -> bb67;
-    }
-
-    bb336: {
-        _547 = move _99 as *const A (PtrToPtr);
-        _548 = &(*_547);
-        _98 = <A as Sink>::put(move _548, const 0_usize) -> [return: bb335, unwind: bb247];
-    }
-
-    bb337: {
-        goto -> bb71;
-    }
-
-    bb338: {
-        _104 = <dyn Sink as Sink>::put(move _105, const 0_usize) -> [return: bb337, unwind: bb246];
-    }
-
-    bb339: {
-        goto -> bb71;
-    }
-
-    bb340: {
-        _556 = move _105 as *const A (PtrToPtr);
-        _557 = &(*_556);
-        _104 = <A as Sink>::put(move _557, const 0_usize) -> [return: bb339, unwind: bb246];
-    }
-
-    bb341: {
-        goto -> bb75;
-    }
-
-    bb342: {
-        _110 = <dyn Sink as Sink>::put(move _111, const 0_usize) -> [return: bb341, unwind: bb245];
-    }
-
-    bb343: {
-        goto -> bb75;
-    }
-
-    bb344: {
-        _565 = move _111 as *const A (PtrToPtr);
-        _566 = &(*_565);
-        _110 = <A as Sink>::put(move _566, const 0_usize) -> [return: bb343, unwind: bb245];
-    }
-
-    bb345: {
-        goto -> bb79;
-    }
-
-    bb346: {
-        _116 = <dyn Sink as Sink>::put(move _117, const 0_usize) -> [return: bb345, unwind: bb244];
-    }
-
-    bb347: {
-        goto -> bb79;
-    }
-
-    bb348: {
-        _574 = move _117 as *const A (PtrToPtr);
-        _575 = &(*_574);
-        _116 = <A as Sink>::put(move _575, const 0_usize) -> [return: bb347, unwind: bb244];
-    }
-
-    bb349: {
-        goto -> bb83;
-    }
-
-    bb350: {
-        _122 = <dyn Sink as Sink>::put(move _123, const 0_usize) -> [return: bb349, unwind: bb243];
-    }
-
-    bb351: {
-        goto -> bb83;
-    }
-
-    bb352: {
-        _583 = move _123 as *const A (PtrToPtr);
-        _584 = &(*_583);
-        _122 = <A as Sink>::put(move _584, const 0_usize) -> [return: bb351, unwind: bb243];
-    }
-
-    bb353: {
-        goto -> bb87;
-    }
-
-    bb354: {
-        _128 = <dyn Sink as Sink>::put(move _129, const 0_usize) -> [return: bb353, unwind: bb242];
-    }
-
-    bb355: {
-        goto -> bb87;
-    }
-
-    bb356: {
-        _592 = move _129 as *const A (PtrToPtr);
-        _593 = &(*_592);
-        _128 = <A as Sink>::put(move _593, const 0_usize) -> [return: bb355, unwind: bb242];
-    }
-
-    bb357: {
-        goto -> bb91;
-    }
-
-    bb358: {
-        _134 = <dyn Sink as Sink>::put(move _135, const 0_usize) -> [return: bb357, unwind: bb241];
-    }
-
-    bb359: {
-        goto -> bb91;
-    }
-
-    bb360: {
-        _601 = move _135 as *const A (PtrToPtr);
-        _602 = &(*_601);
-        _134 = <A as Sink>::put(move _602, const 0_usize) -> [return: bb359, unwind: bb241];
-    }
-
-    bb361: {
-        goto -> bb95;
-    }
-
-    bb362: {
-        _140 = <dyn Sink as Sink>::put(move _141, const 0_usize) -> [return: bb361, unwind: bb240];
-    }
-
-    bb363: {
-        goto -> bb95;
-    }
-
-    bb364: {
-        _610 = move _141 as *const A (PtrToPtr);
-        _611 = &(*_610);
-        _140 = <A as Sink>::put(move _611, const 0_usize) -> [return: bb363, unwind: bb240];
-    }
-
-    bb365: {
-        goto -> bb99;
-    }
-
-    bb366: {
-        _146 = <dyn Sink as Sink>::put(move _147, const 0_usize) -> [return: bb365, unwind: bb239];
-    }
-
-    bb367: {
-        goto -> bb99;
-    }
-
-    bb368: {
-        _619 = move _147 as *const A (PtrToPtr);
-        _620 = &(*_619);
-        _146 = <A as Sink>::put(move _620, const 0_usize) -> [return: bb367, unwind: bb239];
-    }
-
-    bb369: {
-        goto -> bb103;
-    }
-
-    bb370: {
-        _152 = <dyn Sink as Sink>::put(move _153, const 0_usize) -> [return: bb369, unwind: bb238];
-    }
-
-    bb371: {
-        goto -> bb103;
-    }
-
-    bb372: {
-        _628 = move _153 as *const A (PtrToPtr);
-        _629 = &(*_628);
-        _152 = <A as Sink>::put(move _629, const 0_usize) -> [return: bb371, unwind: bb238];
-    }
-
-    bb373: {
-        goto -> bb107;
-    }
-
-    bb374: {
-        _158 = <dyn Sink as Sink>::put(move _159, const 0_usize) -> [return: bb373, unwind: bb237];
-    }
-
-    bb375: {
-        goto -> bb107;
-    }
-
-    bb376: {
-        _637 = move _159 as *const A (PtrToPtr);
-        _638 = &(*_637);
-        _158 = <A as Sink>::put(move _638, const 0_usize) -> [return: bb375, unwind: bb237];
-    }
-
-    bb377: {
-        goto -> bb111;
-    }
-
-    bb378: {
-        _164 = <dyn Sink as Sink>::put(move _165, const 0_usize) -> [return: bb377, unwind: bb236];
-    }
-
-    bb379: {
-        goto -> bb111;
-    }
-
-    bb380: {
-        _646 = move _165 as *const A (PtrToPtr);
-        _647 = &(*_646);
-        _164 = <A as Sink>::put(move _647, const 0_usize) -> [return: bb379, unwind: bb236];
-    }
-
-    bb381: {
-        goto -> bb115;
-    }
-
-    bb382: {
-        _170 = <dyn Sink as Sink>::put(move _171, const 0_usize) -> [return: bb381, unwind: bb235];
-    }
-
-    bb383: {
-        goto -> bb115;
-    }
-
-    bb384: {
-        _655 = move _171 as *const A (PtrToPtr);
-        _656 = &(*_655);
-        _170 = <A as Sink>::put(move _656, const 0_usize) -> [return: bb383, unwind: bb235];
-    }
-
-    bb385: {
-        goto -> bb119;
-    }
-
-    bb386: {
-        _176 = <dyn Sink as Sink>::put(move _177, const 0_usize) -> [return: bb385, unwind: bb234];
-    }
-
-    bb387: {
-        goto -> bb119;
-    }
-
-    bb388: {
-        _664 = move _177 as *const A (PtrToPtr);
-        _665 = &(*_664);
-        _176 = <A as Sink>::put(move _665, const 0_usize) -> [return: bb387, unwind: bb234];
-    }
-
-    bb389: {
-        goto -> bb123;
-    }
-
-    bb390: {
-        _182 = <dyn Sink as Sink>::put(move _183, const 0_usize) -> [return: bb389, unwind: bb233];
-    }
-
-    bb391: {
-        goto -> bb123;
-    }
-
-    bb392: {
-        _673 = move _183 as *const A (PtrToPtr);
-        _674 = &(*_673);
-        _182 = <A as Sink>::put(move _674, const 0_usize) -> [return: bb391, unwind: bb233];
-    }
-
-    bb393: {
-        goto -> bb127;
-    }
-
-    bb394: {
-        _188 = <dyn Sink as Sink>::put(move _189, const 0_usize) -> [return: bb393, unwind: bb232];
-    }
-
-    bb395: {
-        goto -> bb127;
-    }
-
-    bb396: {
-        _682 = move _189 as *const A (PtrToPtr);
-        _683 = &(*_682);
-        _188 = <A as Sink>::put(move _683, const 0_usize) -> [return: bb395, unwind: bb232];
-    }
-
-    bb397: {
-        goto -> bb131;
-    }
-
-    bb398: {
-        _194 = <dyn Sink as Sink>::put(move _195, const 0_usize) -> [return: bb397, unwind: bb231];
-    }
-
-    bb399: {
-        goto -> bb131;
-    }
-
-    bb400: {
-        _691 = move _195 as *const A (PtrToPtr);
-        _692 = &(*_691);
-        _194 = <A as Sink>::put(move _692, const 0_usize) -> [return: bb399, unwind: bb231];
-    }
-
-    bb401: {
-        goto -> bb135;
-    }
-
-    bb402: {
-        _200 = <dyn Sink as Sink>::put(move _201, const 0_usize) -> [return: bb401, unwind: bb230];
-    }
-
-    bb403: {
-        goto -> bb135;
-    }
-
-    bb404: {
-        _700 = move _201 as *const A (PtrToPtr);
-        _701 = &(*_700);
-        _200 = <A as Sink>::put(move _701, const 0_usize) -> [return: bb403, unwind: bb230];
-    }
-
-    bb405: {
-        goto -> bb139;
-    }
-
-    bb406: {
-        _206 = <dyn Sink as Sink>::put(move _207, const 0_usize) -> [return: bb405, unwind: bb229];
-    }
-
-    bb407: {
-        goto -> bb139;
-    }
-
-    bb408: {
-        _709 = move _207 as *const A (PtrToPtr);
-        _710 = &(*_709);
-        _206 = <A as Sink>::put(move _710, const 0_usize) -> [return: bb407, unwind: bb229];
-    }
-
-    bb409: {
-        goto -> bb143;
-    }
-
-    bb410: {
-        _212 = <dyn Sink as Sink>::put(move _213, const 0_usize) -> [return: bb409, unwind: bb228];
-    }
-
-    bb411: {
-        goto -> bb143;
-    }
-
-    bb412: {
-        _718 = move _213 as *const A (PtrToPtr);
-        _719 = &(*_718);
-        _212 = <A as Sink>::put(move _719, const 0_usize) -> [return: bb411, unwind: bb228];
-    }
-
-    bb413: {
-        goto -> bb147;
-    }
-
-    bb414: {
-        _218 = <dyn Sink as Sink>::put(move _219, const 0_usize) -> [return: bb413, unwind: bb227];
-    }
-
-    bb415: {
-        goto -> bb147;
-    }
-
-    bb416: {
-        _727 = move _219 as *const A (PtrToPtr);
-        _728 = &(*_727);
-        _218 = <A as Sink>::put(move _728, const 0_usize) -> [return: bb415, unwind: bb227];
-    }
-
-    bb417: {
-        goto -> bb151;
-    }
-
-    bb418: {
-        _224 = <dyn Sink as Sink>::put(move _225, const 0_usize) -> [return: bb417, unwind: bb226];
-    }
-
-    bb419: {
-        goto -> bb151;
-    }
-
-    bb420: {
-        _736 = move _225 as *const A (PtrToPtr);
-        _737 = &(*_736);
-        _224 = <A as Sink>::put(move _737, const 0_usize) -> [return: bb419, unwind: bb226];
-    }
-
-    bb421: {
-        goto -> bb155;
-    }
-
-    bb422: {
-        _230 = <dyn Sink as Sink>::put(move _231, const 0_usize) -> [return: bb421, unwind: bb225];
-    }
-
-    bb423: {
-        goto -> bb155;
-    }
-
-    bb424: {
-        _745 = move _231 as *const A (PtrToPtr);
-        _746 = &(*_745);
-        _230 = <A as Sink>::put(move _746, const 0_usize) -> [return: bb423, unwind: bb225];
-    }
-
-    bb425: {
-        goto -> bb159;
-    }
-
-    bb426: {
-        _236 = <dyn Sink as Sink>::put(move _237, const 0_usize) -> [return: bb425, unwind: bb224];
-    }
-
-    bb427: {
-        goto -> bb159;
-    }
-
-    bb428: {
-        _754 = move _237 as *const A (PtrToPtr);
-        _755 = &(*_754);
-        _236 = <A as Sink>::put(move _755, const 0_usize) -> [return: bb427, unwind: bb224];
-    }
-
-    bb429: {
-        goto -> bb163;
-    }
-
-    bb430: {
-        _242 = <dyn Sink as Sink>::put(move _243, const 0_usize) -> [return: bb429, unwind: bb223];
-    }
-
-    bb431: {
-        goto -> bb163;
-    }
-
-    bb432: {
-        _763 = move _243 as *const A (PtrToPtr);
-        _764 = &(*_763);
-        _242 = <A as Sink>::put(move _764, const 0_usize) -> [return: bb431, unwind: bb223];
-    }
-
-    bb433: {
-        goto -> bb167;
-    }
-
-    bb434: {
-        _248 = <dyn Sink as Sink>::put(move _249, const 0_usize) -> [return: bb433, unwind: bb222];
-    }
-
-    bb435: {
-        goto -> bb167;
-    }
-
-    bb436: {
-        _772 = move _249 as *const A (PtrToPtr);
-        _773 = &(*_772);
-        _248 = <A as Sink>::put(move _773, const 0_usize) -> [return: bb435, unwind: bb222];
-    }
-
-    bb437: {
-        goto -> bb171;
-    }
-
-    bb438: {
-        _254 = <dyn Sink as Sink>::put(move _255, const 0_usize) -> [return: bb437, unwind: bb221];
-    }
-
-    bb439: {
-        goto -> bb171;
-    }
-
-    bb440: {
-        _781 = move _255 as *const A (PtrToPtr);
-        _782 = &(*_781);
-        _254 = <A as Sink>::put(move _782, const 0_usize) -> [return: bb439, unwind: bb221];
-    }
-
-    bb441: {
-        goto -> bb175;
-    }
-
-    bb442: {
-        _260 = <dyn Sink as Sink>::put(move _261, const 0_usize) -> [return: bb441, unwind: bb220];
-    }
-
-    bb443: {
-        goto -> bb175;
-    }
-
-    bb444: {
-        _790 = move _261 as *const A (PtrToPtr);
-        _791 = &(*_790);
-        _260 = <A as Sink>::put(move _791, const 0_usize) -> [return: bb443, unwind: bb220];
-    }
-
-    bb445: {
-        goto -> bb179;
-    }
-
-    bb446: {
-        _266 = <dyn Sink as Sink>::put(move _267, const 0_usize) -> [return: bb445, unwind: bb219];
-    }
-
-    bb447: {
-        goto -> bb179;
-    }
-
-    bb448: {
-        _799 = move _267 as *const A (PtrToPtr);
-        _800 = &(*_799);
-        _266 = <A as Sink>::put(move _800, const 0_usize) -> [return: bb447, unwind: bb219];
-    }
-
-    bb449: {
-        goto -> bb183;
-    }
-
-    bb450: {
-        _272 = <dyn Sink as Sink>::put(move _273, const 0_usize) -> [return: bb449, unwind: bb218];
-    }
-
-    bb451: {
-        goto -> bb183;
-    }
-
-    bb452: {
-        _808 = move _273 as *const A (PtrToPtr);
-        _809 = &(*_808);
-        _272 = <A as Sink>::put(move _809, const 0_usize) -> [return: bb451, unwind: bb218];
-    }
-
-    bb453: {
-        goto -> bb187;
-    }
-
-    bb454: {
-        _278 = <dyn Sink as Sink>::put(move _279, const 0_usize) -> [return: bb453, unwind: bb217];
-    }
-
-    bb455: {
-        goto -> bb187;
-    }
-
-    bb456: {
-        _817 = move _279 as *const A (PtrToPtr);
-        _818 = &(*_817);
-        _278 = <A as Sink>::put(move _818, const 0_usize) -> [return: bb455, unwind: bb217];
-    }
-
-    bb457: {
-        goto -> bb191;
-    }
-
-    bb458: {
-        _284 = <dyn Sink as Sink>::put(move _285, const 0_usize) -> [return: bb457, unwind: bb216];
-    }
-
-    bb459: {
-        goto -> bb191;
-    }
-
-    bb460: {
-        _826 = move _285 as *const A (PtrToPtr);
-        _827 = &(*_826);
-        _284 = <A as Sink>::put(move _827, const 0_usize) -> [return: bb459, unwind: bb216];
-    }
-
-    bb461: {
-        goto -> bb195;
-    }
-
-    bb462: {
-        _290 = <dyn Sink as Sink>::put(move _291, const 0_usize) -> [return: bb461, unwind: bb215];
-    }
-
-    bb463: {
-        goto -> bb195;
-    }
-
-    bb464: {
-        _835 = move _291 as *const A (PtrToPtr);
-        _836 = &(*_835);
-        _290 = <A as Sink>::put(move _836, const 0_usize) -> [return: bb463, unwind: bb215];
-    }
-
-    bb465: {
-        goto -> bb199;
-    }
-
-    bb466: {
-        _296 = <dyn Sink as Sink>::put(move _297, const 0_usize) -> [return: bb465, unwind: bb214];
-    }
-
-    bb467: {
-        goto -> bb199;
-    }
-
-    bb468: {
-        _844 = move _297 as *const A (PtrToPtr);
-        _845 = &(*_844);
-        _296 = <A as Sink>::put(move _845, const 0_usize) -> [return: bb467, unwind: bb214];
-    }
-
-    bb469: {
-        goto -> bb203;
-    }
-
-    bb470: {
-        _306 = <dyn Sink as Sink>::put(move _307, const 1_usize) -> [return: bb469, unwind: bb213];
-    }
-
-    bb471: {
-        goto -> bb203;
-    }
-
-    bb472: {
-        _853 = move _307 as *const A (PtrToPtr);
-        _854 = &(*_853);
-        _306 = <A as Sink>::put(move _854, const 1_usize) -> [return: bb471, unwind: bb213];
-    }
-
-    bb473: {
-        _856 = Eq(copy _852, copy _855);
-        switchInt(copy _856) -> [1: bb472, otherwise: bb470];
-    }
-
-    bb474: {
-        goto -> bb203;
-    }
-
-    bb475: {
-        _857 = move _307 as *const B (PtrToPtr);
-        _858 = &(*_857);
-        _306 = <B as Sink>::put(move _858, const 1_usize) -> [return: bb474, unwind: bb213];
+        _509 = move _307 as *const C (PtrToPtr);
+        _510 = &(*_509);
+        _306 = <C as Sink>::put(move _510, const 1_usize) -> [return: bb274, unwind: bb213];
     }
 }
 
@@ -6866,12 +5370,14 @@ fn use_last(_1: &dyn Sink, _2: usize) -> usize {
     let mut _7: for<'a> fn(&'a dyn Sink, usize) -> usize;
     let mut _8: *const A;
     let mut _9: &A;
-    let mut _10: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _11: bool;
-    let mut _12: *const B;
-    let mut _13: &B;
-    let mut _14: for<'a> fn(&'a dyn Sink, usize) -> usize;
-    let mut _15: bool;
+    let mut _10: *const B;
+    let mut _11: &B;
+    let mut _12: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _13: bool;
+    let mut _14: *const C;
+    let mut _15: &C;
+    let mut _16: for<'a> fn(&'a dyn Sink, usize) -> usize;
+    let mut _17: bool;
 
     bb0: {
         _3 = PtrMetadata(move _1);
@@ -6879,10 +5385,10 @@ fn use_last(_1: &dyn Sink, _2: usize) -> usize {
         _5 = copy _4 as *const for<'a> fn(&'a dyn Sink, usize) -> usize (PtrToPtr);
         _6 = Offset(copy _5, const 3_usize);
         _7 = copy (*_6);
-        _10 = <A as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _14 = <B as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
-        _15 = Eq(copy _7, copy _14);
-        switchInt(copy _15) -> [1: bb8, otherwise: bb6];
+        _12 = <B as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
+        _16 = <C as Sink>::put as for<'a> fn(&'a dyn Sink, usize) -> usize (PointerCoercion(ReifyFnPointer(Unsafe), AsCast));
+        _17 = Eq(copy _7, copy _16);
+        switchInt(copy _17) -> [1: bb8, otherwise: bb6];
     }
 
     bb1: {
@@ -6894,7 +5400,9 @@ fn use_last(_1: &dyn Sink, _2: usize) -> usize {
     }
 
     bb3: {
-        _0 = <dyn Sink as Sink>::put(move _1, move _2) -> [return: bb2, unwind continue];
+        _8 = move _1 as *const A (PtrToPtr);
+        _9 = &(*_8);
+        _0 = <A as Sink>::put(move _9, move _2) -> [return: bb2, unwind continue];
     }
 
     bb4: {
@@ -6902,14 +5410,14 @@ fn use_last(_1: &dyn Sink, _2: usize) -> usize {
     }
 
     bb5: {
-        _8 = move _1 as *const A (PtrToPtr);
-        _9 = &(*_8);
-        _0 = <A as Sink>::put(move _9, move _2) -> [return: bb4, unwind continue];
+        _10 = move _1 as *const B (PtrToPtr);
+        _11 = &(*_10);
+        _0 = <B as Sink>::put(move _11, move _2) -> [return: bb4, unwind continue];
     }
 
     bb6: {
-        _11 = Eq(copy _7, copy _10);
-        switchInt(copy _11) -> [1: bb5, otherwise: bb3];
+        _13 = Eq(copy _7, copy _12);
+        switchInt(copy _13) -> [1: bb5, otherwise: bb3];
     }
 
     bb7: {
@@ -6917,9 +5425,9 @@ fn use_last(_1: &dyn Sink, _2: usize) -> usize {
     }
 
     bb8: {
-        _12 = move _1 as *const B (PtrToPtr);
-        _13 = &(*_12);
-        _0 = <B as Sink>::put(move _13, move _2) -> [return: bb7, unwind continue];
+        _14 = move _1 as *const C (PtrToPtr);
+        _15 = &(*_14);
+        _0 = <C as Sink>::put(move _15, move _2) -> [return: bb7, unwind continue];
     }
 }
 ######### END after #########

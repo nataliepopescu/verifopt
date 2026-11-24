@@ -265,6 +265,10 @@ fn run_verifopt(dir: &Path) -> RunOutcome {
         .arg("--release")
         .current_dir(dir)
         .env("LD_LIBRARY_PATH", ld_library_path_with_sysroot())
+        // The goldens test the interpreter: recorded without the RTA fallback
+        // (the default since Nov 23). VERIFOPT_FALLBACK=rta (with
+        // VERIFOPT_TEST_CALLS_ONLY=1) checks core-verifopt's calls.
+        .env("VERIFOPT_FALLBACK", std::env::var("VERIFOPT_FALLBACK").unwrap_or_else(|_| "cha".into()))
         .output()
         .unwrap_or_else(|e| {
             panic!(

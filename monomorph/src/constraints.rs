@@ -161,7 +161,7 @@ fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constrai
 /// if its recursive size exceeds NEW_VALUE_WIDEN_THRESHOLD - the bound
 /// write_field applies to written values, for values built elsewhere.
 pub fn bound_value_size(value: Constraints, cause: crate::assumptions::Reason) -> Constraints {
-    if constraints_size(&value) > NEW_VALUE_WIDEN_THRESHOLD {
+    if constraints_size(&value) > crate::knob!("VERIFOPT_VALUE_WIDEN", NEW_VALUE_WIDEN_THRESHOLD) {
         crate::assumptions::with_widen_cause(cause, || widen_constraints(&value))
     } else {
         value
@@ -361,11 +361,57 @@ impl Hash for Constraints {
 
 impl PartialEq for Constraints {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.inner, &other.inner)
-            || (self.inner.len() == other.inner.len()
-                && self.content_hash() == other.content_hash()
-                && self.inner == other.inner)
+        if Rc::ptr_eq(&self.inner, &other.inner) {
+            return true;
+        }
+        if self.inner.len() != other.inner.len() || self.content_hash() != other.content_hash() {
+            return false;
+        }
+        // Equal hashes: compare the contents - once per pair of allocations.
+        // Values built separately but equal are common (a closure's captures
+        // rebuilt per call, the same parser value through several paths), and
+        // the comparison recurses into every nested set: without remembering
+        // equal pairs, shared sub-values are compared again on every path to
+        // them (exponential in the nesting depth - the Morphic parser
+        // combinators under the RTA fallback spent ~70% of their time here).
+        // The Weaks validate an entry: an allocation that died, or was
+        // mutated (Rc::make_mut moves the value away from outstanding Weaks),
+        // no longer upgrades to the same pointer.
+        let (a, b) = (Rc::as_ptr(&self.inner) as usize, Rc::as_ptr(&other.inner) as usize);
+        let key = if a < b { (a, b) } else { (b, a) };
+        let known = EQ_PAIRS.with(|m| {
+            m.borrow().get(&key).is_some_and(|(wa, wb)| {
+                wa.upgrade().is_some_and(|x| Rc::as_ptr(&x) as usize == key.0)
+                    && wb.upgrade().is_some_and(|x| Rc::as_ptr(&x) as usize == key.1)
+            })
+        });
+        if known {
+            return true;
+        }
+        let equal = self.inner == other.inner;
+        if equal {
+            EQ_PAIRS.with(|m| {
+                let mut m = m.borrow_mut();
+                if m.len() >= 1 << 16 && m.len().is_power_of_two() {
+                    m.retain(|_, (wa, wb)| wa.strong_count() > 0 && wb.strong_count() > 0);
+                }
+                let (wa, wb) = if a < b {
+                    (Rc::downgrade(&self.inner), Rc::downgrade(&other.inner))
+                } else {
+                    (Rc::downgrade(&other.inner), Rc::downgrade(&self.inner))
+                };
+                m.insert(key, (wa, wb));
+            });
+        }
+        equal
     }
+}
+
+thread_local! {
+    /// Pairs of value-set allocations found equal by content (PartialEq for
+    /// Constraints).
+    static EQ_PAIRS: RefCell<HashMap<(usize, usize), (Weak<IndexSet<Constraint>>, Weak<IndexSet<Constraint>>)>> =
+        RefCell::new(HashMap::new());
 }
 impl Eq for Constraints {}
 
@@ -491,7 +537,7 @@ impl Constraints {
         // value. Recursive size (not just new.inner.len()) is what matters,
         // since new's own size could be hiding in nested fields rather
         // than at its own top level.
-        let new = if constraints_size(&new) > NEW_VALUE_WIDEN_THRESHOLD {
+        let new = if constraints_size(&new) > crate::knob!("VERIFOPT_VALUE_WIDEN", NEW_VALUE_WIDEN_THRESHOLD) {
             crate::assumptions::with_widen_cause(crate::assumptions::Reason::WidenWriteValue, || {
                 widen_constraints(&new)
             })
@@ -528,7 +574,7 @@ impl Constraints {
             // as filter_variant on the read side.
             (1, target_variant) => {
                 let idx = adt_field_idx(&field[0]);
-                if self.inner.len() > WRITE_FIELD_WIDEN_THRESHOLD {
+                if self.inner.len() > crate::knob!("VERIFOPT_WRITE_WIDEN", WRITE_FIELD_WIDEN_THRESHOLD) {
                     *self = crate::assumptions::with_widen_cause(
                         crate::assumptions::Reason::WidenWriteDisjuncts,
                         || widen_constraints(self),
@@ -563,7 +609,7 @@ impl Constraints {
                 let idx = adt_field_idx(first);
                 let rest = rest.to_vec();
 
-                if self.inner.len() > WRITE_FIELD_WIDEN_THRESHOLD {
+                if self.inner.len() > crate::knob!("VERIFOPT_WRITE_WIDEN", WRITE_FIELD_WIDEN_THRESHOLD) {
                     *self = crate::assumptions::with_widen_cause(
                         crate::assumptions::Reason::WidenWriteDisjuncts,
                         || widen_constraints(self),

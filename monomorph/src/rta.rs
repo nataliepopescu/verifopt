@@ -52,6 +52,8 @@ pub struct RtaResult {
     pub sites: HashMap<SiteKey, (Vec<(DefId, Option<GenericArgs>)>, ExactTargets)>,
     /// Reached sites without a complete instance list, with the reason.
     pub poisoned: HashMap<SiteKey, String>,
+    /// The functions the analysis reached (missed.rs, VERIFOPT_MISSED).
+    pub reached: Vec<(DefId, GenericArgs)>,
 }
 
 pub fn enabled() -> bool {
@@ -96,10 +98,13 @@ pub fn panic_root(tcx: TyCtxt<'_>) -> Option<rustc_span::def_id::DefId> {
 /// `VERIFOPT_FALLBACK=rta`: verifopt's analysis falls back to (extended,
 /// shared-roots) RTA's sets before CHA (rewrite.rs; implies
 /// VERIFOPT_COMPILED_ONLY). Unset / `cha`: CHA, as before.
+/// On by default since Nov 23 (core-verifopt); `VERIFOPT_FALLBACK=cha` is the
+/// earlier analysis (unknown receivers and sites left at CHA keep CHA's
+/// candidates), for comparisons.
 pub fn fallback_rta() -> bool {
     match std::env::var("VERIFOPT_FALLBACK").as_deref() {
-        Ok("rta") => true,
-        Ok("") | Ok("cha") | Err(_) => false,
+        Ok("rta") | Ok("") | Err(_) => true,
+        Ok("cha") => false,
         Ok(v) => panic!("VERIFOPT_FALLBACK={v:?}: expected rta or cha"),
     }
 }
@@ -141,7 +146,7 @@ fn shared_roots<'tcx>(
 
 pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shapes: &ShapeRegistry) -> RtaResult {
     let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
-    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new() };
+    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new(), reached: Vec::new() };
     let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
         eprintln!("verifopt: RTA: no entry point; every site keeps its CHA candidates");
         return result;
@@ -160,11 +165,11 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
         acx.roots = roots;
         use rupta::pta::strategies::context_strategy::KCallSiteSensitive;
         let now = std::time::Instant::now();
-        let (name, sites) = match mode {
+        let (name, sites, reached) = match mode {
             None => {
                 let mut pta = rupta::pta::andersen::AndersenPTA::new(&mut acx);
                 pta.analyze();
-                ("Andersen".to_string(), pta.dyn_sites())
+                ("Andersen".to_string(), pta.dyn_sites(), pta.reached_funcs())
             }
             Some(k) => {
                 let mut pta = rupta::pta::context_sensitive::ContextSensitivePTA::new(
@@ -172,9 +177,10 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
                     KCallSiteSensitive::new(k as usize),
                 );
                 pta.analyze();
-                (format!("call-site sensitive, k={k}"), pta.dyn_sites())
+                (format!("call-site sensitive, k={k}"), pta.dyn_sites(), pta.reached_funcs())
             }
         };
+        result.reached = stable_funcs(reached);
         eprintln!("verifopt: rupta ({name}, {roots_name}): {} dyn call sites, {:?}", sites.len(), now.elapsed());
         export(tcx, sites, shapes, &mut result);
         return result;
@@ -184,6 +190,7 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
     rta.extended = extended;
     rta.analyze_from(&roots);
     let sites = rta.dyn_sites();
+    result.reached = stable_funcs(rta.reached_funcs());
     eprintln!(
         "verifopt: RTA ({}, {roots_name}): {} reachable functions, {} dyn call sites, {:?}",
         if extended { "extended" } else { "plain" },
@@ -193,6 +200,36 @@ pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shape
     );
     export(tcx, sites, shapes, &mut result);
     result
+}
+
+/// Instances (internal) as rustc_public (DefId, args); unconvertible ones left out.
+fn stable_funcs<'tcx>(funcs: Vec<(rustc_span::def_id::DefId, rustc_middle::ty::GenericArgsRef<'tcx>)>) -> Vec<(DefId, GenericArgs)> {
+    funcs
+        .into_iter()
+        .filter_map(|(d, a)| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let inst = rustc_internal::stable(Instance::new_raw(d, a));
+                (rustc_public::CrateDef::def_id(&inst.def), inst.args())
+            }))
+            .ok()
+        })
+        .collect()
+}
+
+/// Extended RTA from the shared roots, as the reach graph missed.rs follows
+/// (rupta's ReachGraph).
+pub fn reach_graph<'tcx>(
+    compiler: &Compiler,
+    tcx: TyCtxt<'tcx>,
+    entry_func: &str,
+) -> Option<rupta::pre_analysis::rta::rta::ReachGraph<'tcx>> {
+    let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
+    let mut acx = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options)?;
+    let roots = shared_roots(tcx, entry_func, acx.entry_point);
+    let mut rta = rupta::pre_analysis::rta::rta::RapidTypeAnalysis::new(&mut acx);
+    rta.extended = true;
+    rta.analyze_from(&roots);
+    Some(rta.reach_graph())
 }
 
 /// RTA's concrete types per `dyn` type (auto traits stripped, regions
@@ -211,7 +248,7 @@ pub fn run_fallback<'tcx>(
     shapes: &ShapeRegistry,
 ) -> (RtaResult, DynTypes<'tcx>) {
     let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
-    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new() };
+    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new(), reached: Vec::new() };
     let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
         eprintln!("verifopt: fallback RTA: no entry point; the fallback stays CHA");
         return (result, HashMap::new());
@@ -254,14 +291,28 @@ pub fn lookup<'tcx>(
         let self_ty = args.types().next()?;
         let dyn_ty =
             rupta::util::type_util::strip_auto_traits(tcx, tcx.erase_and_anonymize_regions(self_ty));
+        if std::env::var_os("VERIFOPT_TRACE_RTA_LOOKUP").is_some() {
+            eprintln!("[verifopt rta lookup] {method:?} self={dyn_ty:?} known={}: {:?}", types.contains_key(&dyn_ty), types.keys().collect::<Vec<_>>());
+        }
         let concretes = types.get(&dyn_ty)?;
         let env = TypingEnv::fully_monomorphized();
         let mut out = Vec::new();
         for c in concretes {
             let mut replaced = args.to_vec();
             replaced[0] = (*c).into();
+            // RTA's list can hold a type that doesn't implement the trait
+            // (`NonNull<dyn Fn(..)>` beside the closures cast to `dyn Fn(..)`:
+            // rupta records the pointer of `Box`'s inner unsize coercion).
+            // It can't be behind the object - skipped; resolving it for the
+            // vtable is a span_bug, which made the whole lookup fail.
+            if !matches!(Instance::try_resolve(tcx, env, method, tcx.mk_args(&replaced)), Ok(Some(_))) {
+                continue;
+            }
             let inst = Instance::expect_resolve_for_vtable(tcx, env, method, tcx.mk_args(&replaced), rustc_span::DUMMY_SP);
             if !matches!(inst.def, rustc_middle::ty::InstanceKind::Item(_)) {
+                if std::env::var_os("VERIFOPT_TRACE_RTA_LOOKUP").is_some() {
+                    eprintln!("[verifopt rta lookup] not an item: {c:?} -> {:?}", inst.def);
+                }
                 return None;
             }
             let closure = tcx.is_closure_like(inst.def_id());

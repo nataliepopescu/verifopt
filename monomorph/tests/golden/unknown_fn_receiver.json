@@ -1,0 +1,30 @@
+{
+  "maybe_count": 2,
+  "not_count": 0,
+  "sites": [
+    {
+      "span": "src/main.rs:13:5: 13:9",
+      "is_maybe_example": true,
+      "cha": [
+        "<std::boxed::Box<F, A> as std::ops::Fn<Args>>::call",
+        "<std::sync::Exclusive<F> as std::ops::Fn<Args>>::call"
+      ],
+      "fsa": [
+        "unknown_fn_receiver::main::{closure#0}"
+      ]
+    },
+    {
+      "span": "src/main.rs:18:5: 18:9",
+      "is_maybe_example": true,
+      "cha": [
+        "<std::boxed::Box<F, A> as std::ops::Fn<Args>>::call",
+        "<std::sync::Exclusive<F> as std::ops::Fn<Args>>::call"
+      ],
+      "fsa": [
+        "<std::boxed::Box<F, A> as std::ops::Fn<Args>>::call",
+        "<std::sync::Exclusive<F> as std::ops::Fn<Args>>::call",
+        "unknown_fn_receiver::main::{closure#1}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+
+######### MIR before #########
+// crate: unknown_fn_receiver (package unknown_fn_receiver 0.1.0)
+// fn: run
+// instance: run
+fn run(_1: &dyn std::ops::Fn(usize) -> usize, _2: usize) -> usize {
+    debug g => _1;
+    debug x => _2;
+    let mut _0: usize;
+    let mut _3: (usize,);
+
+    bb0: {
+        StorageLive(_3);
+        _3 = (copy _2,);
+        _0 = <dyn std::ops::Fn(usize) -> usize as std::ops::Fn<(usize,)>>::call(move _1, move _3) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        StorageDead(_3);
+        return;
+    }
+}
+######### END before #########
+
+
+######### MIR after #########
+// crate: unknown_fn_receiver (package unknown_fn_receiver 0.1.0)
+// fn: run
+// instance: run
+fn run(_1: &dyn std::ops::Fn(usize) -> usize, _2: usize) -> usize {
+    debug g => _1;
+    debug x => _2;
+    let mut _0: usize;
+    let mut _3: (usize,);
+
+    bb0: {
+        StorageLive(_3);
+        _3 = (copy _2,);
+        _0 = <dyn std::ops::Fn(usize) -> usize as std::ops::Fn<(usize,)>>::call(move _1, move _3) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        StorageDead(_3);
+        return;
+    }
+}
+######### END after #########
+
+
+######### MIR before #########
+// crate: unknown_fn_receiver (package unknown_fn_receiver 0.1.0)
+// fn: apply
+// instance: apply
+fn apply(_1: &dyn std::ops::Fn(usize) -> usize, _2: usize) -> usize {
+    debug f => _1;
+    debug x => _2;
+    let mut _0: usize;
+    let mut _3: (usize,);
+
+    bb0: {
+        StorageLive(_3);
+        _3 = (copy _2,);
+        _0 = <dyn std::ops::Fn(usize) -> usize as std::ops::Fn<(usize,)>>::call(move _1, move _3) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        StorageDead(_3);
+        return;
+    }
+}
+######### END before #########
+
+
+######### MIR after #########
+// crate: unknown_fn_receiver (package unknown_fn_receiver 0.1.0)
+// fn: apply
+// instance: apply
+fn apply(_1: &dyn std::ops::Fn(usize) -> usize, _2: usize) -> usize {
+    debug f => _1;
+    debug x => _2;
+    let mut _0: usize;
+    let mut _3: (usize,);
+    let mut _4: *const {closure@src/main.rs:23:15: 23:25};
+    let mut _5: &{closure@src/main.rs:23:15: 23:25};
+
+    bb0: {
+        StorageLive(_3);
+        _3 = (copy _2,);
+        _4 = move _1 as *const {closure@src/main.rs:23:15: 23:25} (PtrToPtr);
+        _5 = &(*_4);
+        _0 = <{closure@src/main.rs:23:15: 23:25} as std::ops::Fn<(usize,)>>::call(move _5, move _3) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        StorageDead(_3);
+        return;
+    }
+}
+######### END after #########
+

@@ -354,7 +354,14 @@ impl Callbacks for FsaCallbacks {
                         &rta_lookup as &dyn Fn(&DefId, &rustc_public::ty::GenericArgs) -> Option<Vec<(DefId, Option<rustc_public::ty::GenericArgs>, bool)>>,
                     ),
                 );
+                // VERIFOPT_MISSED: why each site the analysis didn't reach wasn't
+                // (before any fallback fills it in).
+                if crate::missed::enabled() && analysis_runs {
+                    crate::missed::attribute(compiler, tcx, &self.options.entry_func, &targets, &unreached, None);
+                }
                 let mut rta_exact = HashMap::new();
+                // The baseline's reached functions (missed.rs).
+                let mut baseline_reached = Vec::new();
                 // After the analysis: a site it left at CHA (its functions are
                 // CHA's), never reached, or gave exactly RTA's functions takes
                 // RTA's exact instances - complete, so 1..=K of them are rewritten
@@ -365,23 +372,84 @@ impl Callbacks for FsaCallbacks {
                     let fns = |v: &[(DefId, Option<rustc_public::ty::GenericArgs>)]| -> std::collections::HashSet<DefId> {
                         v.iter().map(|(d, _)| *d).collect()
                     };
-                    let mut taken = 0usize;
+                    // Caller completeness (missed::incomplete_callers): a site
+                    // in a function some unanalyzed path reaches may miss
+                    // targets its walks never saw (Morphic parse_json: a
+                    // shared `Option::map` instance, called from a closure
+                    // only an unknown `dyn Fn` reaches, got one closure). Its
+                    // set becomes RTA's (exact) where that covers the
+                    // analysis's, else the analysis's plus RTA's or CHA's.
+                    // `VERIFOPT_TRUST_CALLERS=1`: off (the earlier behaviour).
+                    let incomplete = if std::env::var_os("VERIFOPT_TRUST_CALLERS").is_some() {
+                        HashMap::new()
+                    } else {
+                        crate::missed::incomplete_callers(compiler, tcx, &self.options.entry_func, &targets, &unreached).unwrap_or_default()
+                    };
+                    let incomplete_why = |key: &(DefId, usize, rustc_public::ty::GenericArgs)| incomplete.get(&(key.0, key.2.clone())).cloned();
+                    let mut changed: HashMap<(DefId, usize, rustc_public::ty::GenericArgs), String> = HashMap::new();
+                    let (mut taken, mut by_callers) = (0usize, 0usize);
+                    let mut fb_keys = std::collections::HashSet::new();
                     for (key, (impls, exact)) in fb.sites {
+                        fb_keys.insert(key.clone());
                         let Some((span, mine)) = targets.get(&key) else { continue };
+                        let mine_v = mine.clone();
                         let mine = fns(mine);
                         let at_cha = cha.get(&key).is_some_and(|(_, c)| fns(c) == mine);
+                        let span = span.clone();
                         if unreached.contains(&key) || at_cha || mine == fns(&impls) {
-                            let span = span.clone();
                             targets.insert(key.clone(), (span, impls));
                             unreached.remove(&key);
                             rta_exact.insert(key, exact);
                             taken += 1;
+                        } else if let Some(why) = incomplete_why(&key) {
+                            by_callers += 1;
+                            if mine.is_subset(&fns(&impls)) {
+                                changed.insert(key.clone(), format!("RTA's set; {why}"));
+                                targets.insert(key.clone(), (span, impls));
+                                rta_exact.insert(key, exact);
+                            } else {
+                                // The analysis knows targets RTA doesn't: both.
+                                let mut both = mine_v;
+                                for t in impls {
+                                    if !both.iter().any(|(d, _)| *d == t.0) {
+                                        both.push(t);
+                                    }
+                                }
+                                changed.insert(key.clone(), format!("analysis's set plus RTA's; {why}"));
+                                targets.insert(key, (span, both));
+                            }
                         }
                     }
-                    eprintln!("verifopt: fallback RTA: {taken} sites take RTA's exact instances (left at CHA, not reached, or equal)");
+                    // Incomplete sites RTA has no complete list for: CHA's
+                    // candidates (the CHAmax bound below decides them).
+                    let keys: Vec<_> = targets.keys().cloned().collect();
+                    for key in keys {
+                        if fb_keys.contains(&key) || unreached.contains(&key) {
+                            continue;
+                        }
+                        let (Some(why), Some((_, c))) = (incomplete_why(&key), cha.get(&key)) else { continue };
+                        let entry = targets.get_mut(&key).unwrap();
+                        if fns(&entry.1) == fns(c) {
+                            continue;
+                        }
+                        for t in c {
+                            if !entry.1.iter().any(|(d, _)| *d == t.0) {
+                                entry.1.push(t.clone());
+                            }
+                        }
+                        by_callers += 1;
+                        changed.insert(key, format!("analysis's set plus CHA's (no complete RTA list); {why}"));
+                    }
+                    crate::missed::INCOMPLETE.with(|m| *m.borrow_mut() = changed);
+                    eprintln!(
+                        "verifopt: fallback RTA: {taken} sites take RTA's exact instances (left at CHA, not reached, or equal); \
+                         {by_callers} analysis sites widened for incomplete callers ({} functions reached by unanalyzed paths)",
+                        incomplete.len()
+                    );
                 }
                 if rta_mode {
-                    let rta = crate::rta::run(compiler, tcx, &self.options.entry_func, &SHAPES);
+                    let mut rta = crate::rta::run(compiler, tcx, &self.options.entry_func, &SHAPES);
+                    baseline_reached = std::mem::take(&mut rta.reached);
                     let (mut used, mut not_compiled) = (0usize, 0usize);
                     for (key, (impls, exact)) in rta.sites {
                         let Some((span, _)) = targets.get(&key) else {
@@ -408,7 +476,12 @@ impl Callbacks for FsaCallbacks {
                         unreached.len() - poisoned,
                     );
                 }
-                eprintln!("verifopt: analysis phase {:.1} s", analysis_start.elapsed().as_secs_f64());
+                if crate::missed::enabled() && rta_mode {
+                    crate::missed::attribute(compiler, tcx, &self.options.entry_func, &targets, &unreached, Some(&baseline_reached));
+                } else if crate::missed::enabled() && cha_only {
+                    crate::missed::all_reached(&targets);
+                }
+                eprintln!("verifopt: analysis phase {:.1} s (verifopt {}, rupta {})", analysis_start.elapsed().as_secs_f64(), env!("VERIFOPT_VERSION"), env!("RUPTA_VERSION"));
                 (targets, tags, cha, assumptions, unreached, rta_exact)
             })) else {
                 debug!(

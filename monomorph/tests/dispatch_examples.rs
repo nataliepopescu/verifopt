@@ -187,6 +187,7 @@ example_test!(fnptr_args_table, "fnptr_args_table", Passing);
 // through a generic closure's capture, and with a `C` only through a closure
 // called as `dyn FnMut`. FSA at `emit` must list A, B and C.
 example_test!(closure_captures, "closure_captures", Passing);
+example_test!(unknown_fn_receiver, "unknown_fn_receiver", Passing);
 
 // tock's deferred-call shape: a closure cast to a fn pointer, stored with a
 // data pointer in a `Cell` array inside a static, read back and called by

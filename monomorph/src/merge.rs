@@ -63,7 +63,7 @@ fn merge_constraints(
         merged.inner.len()
     );
     //debug!("MERGED CONSTRAINTS: {:?}", merged);
-    if merged.inner.len() > MERGE_WIDEN_THRESHOLD {
+    if merged.inner.len() > crate::knob!("VERIFOPT_MERGE_WIDEN", MERGE_WIDEN_THRESHOLD) {
         debug!("merge_constraints: WIDENING");
         let widen_guard = timing
             .map(|(pass, scope)| pass.timing_span(TimingCat::TermMergeConstraintsWiden, scope));

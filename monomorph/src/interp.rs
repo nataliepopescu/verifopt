@@ -440,6 +440,14 @@ pub struct InterpPass<'a> {
     /// While get_impls_fsa runs for a dispatch: the candidates an unknown
     /// receiver (RunningConstraint::Dynamic) gave (lib.rs SITE_PROVENANCE).
     dyn_resolved: RefCell<Option<Vec<DefId>>>,
+    /// With the RTA fallback, while get_impls_fsa runs for a dispatch: an
+    /// unknown receiver part (RunningConstraint::Dynamic) contributes no
+    /// candidates there (dyn_unknown_skip) and is flagged instead
+    /// (dyn_unknown_seen); interp_virtual_call then adds RTA's set for it.
+    /// CHA's impls lack closures and fn items, so an unknown `dyn Fn` part
+    /// mixed with known values used to reach none of them.
+    dyn_unknown_skip: std::cell::Cell<bool>,
+    dyn_unknown_seen: std::cell::Cell<bool>,
     /// Memory diagnostics (VERIFOPT_CACHE_SIZES): one entry per active
     /// candidate simulation (simulate_static_calls), outermost first - the
     /// dispatching function, candidate index, candidate count, and the
@@ -567,6 +575,8 @@ impl<'a> InterpPass<'a> {
             rta_lookup: None,
             rta_fallbacks: RefCell::new((0, 0)),
             dyn_resolved: RefCell::new(None),
+            dyn_unknown_skip: std::cell::Cell::new(false),
+            dyn_unknown_seen: std::cell::Cell::new(false),
             sim_levels: RefCell::new(Vec::new()),
             wto_templates: HashMap::new().into(),
             //param_summaries: HashMap::new().into(),
@@ -1311,7 +1321,7 @@ impl<'a> InterpPass<'a> {
                     }
                     let mut again = !changed.is_empty() && bb_deps.loop_state.walk < walk_limit;
                     if !changed.is_empty() && !again {
-                        if widen_rounds <= LOOP_WIDEN_ROUNDS {
+                        if widen_rounds <= crate::knob!("VERIFOPT_LOOP_WIDEN_ROUNDS", LOOP_WIDEN_ROUNDS as usize) as u32 {
                             self.widen_loop_values(ctxt, cur_scope, &changed, &prev_walk, &mut this_walk);
                             widen_rounds += 1;
                             walk_limit = bb_deps.loop_state.walk + max_walks;
@@ -1551,6 +1561,9 @@ impl<'a> InterpPass<'a> {
             )?;
             if trace_drop {
                 walked.push(bb);
+            }
+            if crate::missed::recording() {
+                crate::missed::note_block(&cur_scope.0, bb);
             }
             if crate::constraints::check_dropped_reads() {
                 self.explain_dropped_reads(cur_scope, body, bb, &bb_deps.visited);
@@ -2813,7 +2826,7 @@ impl<'a> InterpPass<'a> {
         // value - so it unwound to InterpPass::run, whose result is ignored,
         // and silently ended the whole analysis with partial results (e.g.
         // ripgrep through std's addr2line, reached from Backtrace's Display).
-        if *self.rec_depth.borrow() > MAX_DEPTH {
+        if *self.rec_depth.borrow() > crate::knob!("VERIFOPT_MAX_DEPTH", MAX_DEPTH as usize) as u32 {
             crate::assumptions::record_call(crate::assumptions::Reason::DepthLimit, &fndef);
             self.incomplete.borrow_mut().insert(cur_scope.clone());
             return self.retty_fallback_from_poly(fndef.fn_sig());
@@ -3558,7 +3571,7 @@ impl<'a> InterpPass<'a> {
                 .borrow()
                 .get(&base_scope_id(cur_scope))
                 .unwrap_or(&0);
-            let memo_key: MemoKey = if precise_count >= 50 {
+            let memo_key: MemoKey = if precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32 {
                 let widened: Vec<Constraints> = cur_cs
                     .iter()
                     .map(crate::constraints::widen_constraints)
@@ -3590,14 +3603,14 @@ impl<'a> InterpPass<'a> {
             let hit = self.exact_memo.borrow().get(&memo_key).cloned();
             if let Some((cached, cached_epoch, writes)) = hit {
                 if cached_epoch == epoch_before && crate::write_log::reads_fresh(&writes, &ctxt.cstore) {
-                    if precise_count >= 50 {
+                    if precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32 {
                         crate::assumptions::record(
                             crate::assumptions::Reason::MemoWidenedReuse,
                             cur_scope.0.name(),
                             Vec::new,
                         );
                     }
-                    record_memo_hit(cur_scope, precise_count >= 50, &writes);
+                    record_memo_hit(cur_scope, precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32, &writes);
                     self.replay_writes(ctxt, caller_scope, args, &writes);
                     self.add_pending_return_aliases(writes.returns.iter().cloned());
                     debug!(
@@ -4178,6 +4191,8 @@ impl<'a> InterpPass<'a> {
 
         let _timing_guard = self.timing_span(TimingCat::TermGetImplsFsa, caller_scope);
         *self.dyn_resolved.borrow_mut() = Some(Vec::new());
+        self.dyn_unknown_skip.set(self.rta_lookup.is_some());
+        self.dyn_unknown_seen.set(false);
         let (is_closure, receiver_is_param, mut assoc_fn_impls_fsa) = self.get_impls_fsa(
             ctxt,
             term_span,
@@ -4187,6 +4202,8 @@ impl<'a> InterpPass<'a> {
             &fndef.0,
             args,
         );
+        self.dyn_unknown_skip.set(false);
+        let unknown_part = self.dyn_unknown_seen.replace(false);
         drop(_timing_guard);
         // At a `dyn Fn*` call only closures taking the call's argument tuple
         // can be targets (resolving the Fn method succeeds for any closure).
@@ -4288,6 +4305,37 @@ impl<'a> InterpPass<'a> {
                 f.1 += list.len();
                 assoc_fn_impls_fsa = recorded;
                 rta_candidates = Some(list);
+            }
+        }
+        // A receiver with known values and an unknown part (dyn_unknown_seen):
+        // the known values' candidates plus RTA's for the unknown part - what
+        // CHA gave it before had no closures or fn items, so an unknown
+        // `dyn Fn` reached none of them. Without an RTA list for this `dyn`
+        // type, CHA's impls as before.
+        if unknown_part && !fsa_empty && rta_candidates.is_none() {
+            match self.rta_lookup.and_then(|lookup| lookup(&fndef.0, genargs)) {
+                Some(list) => {
+                    let mut sim: Vec<(DefId, Option<GenericArgs>, bool)> = self
+                        .expand_cha_candidates(&assoc_fn_impls_fsa, &fndef.0)
+                        .into_iter()
+                        .map(|(d, a)| (d, a, is_closure))
+                        .collect();
+                    for (d, a, closure) in &list {
+                        let r = if *closure { (*d, a.clone()) } else { (*d, None) };
+                        if !assoc_fn_impls_fsa.contains(&r) {
+                            assoc_fn_impls_fsa.push(r);
+                        }
+                        let s = (*d, a.clone(), *closure);
+                        if !sim.contains(&s) {
+                            sim.push(s);
+                        }
+                    }
+                    let mut f = self.rta_fallbacks.borrow_mut();
+                    f.0 += 1;
+                    f.1 += list.len();
+                    rta_candidates = Some(sim);
+                }
+                None => unique_append(&mut assoc_fn_impls_fsa, assoc_fn_impls_cha.clone()),
             }
         }
 
@@ -5222,11 +5270,19 @@ impl<'a> InterpPass<'a> {
                 // matched and every impl was dropped: an unknown object
                 // contributed no targets at all).
                 RunningConstraint::Dynamic(tys) => {
+                    // Any unknown part counts, whatever trait the object names
+                    // (a supertrait's method on a `dyn Sub` object too).
+                    if self.dyn_unknown_skip.get() {
+                        self.dyn_unknown_seen.set(true);
+                    }
                     match tys.iter().find(|ty| ty.def.0 == *trait_defid) {
                         Some(matching_ty) => {
                             let defids = self.get_cha_defids_for_object_args(trait_defid, &matching_ty.genargs);
                             if let Some(v) = self.dyn_resolved.borrow_mut().as_mut() {
                                 v.extend(defids.iter().map(|(d, _)| *d));
+                            }
+                            if self.dyn_unknown_skip.get() {
+                                return (false, vec![]);
                             }
                             (false, defids)
                         }
@@ -5248,7 +5304,14 @@ impl<'a> InterpPass<'a> {
                 | RunningConstraint::FnDef(..)
                 | RunningConstraint::FnPtr(_) => (false, vec![]),
             },
-            _ => (false, vec![]),
+            // No value at all (e.g. the result of a call answered from its
+            // signature, `black_box`): unknown, like a Dynamic.
+            _ => {
+                if self.dyn_unknown_skip.get() {
+                    self.dyn_unknown_seen.set(true);
+                }
+                (false, vec![])
+            }
         }
     }
 
@@ -5355,7 +5418,7 @@ impl<'a> InterpPass<'a> {
             .borrow()
             .get(&base_scope_id(&new_scope))
             .unwrap_or(&0);
-        let new_key: MemoKey = if precise_count >= 50 {
+        let new_key: MemoKey = if precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32 {
             let widened: Vec<Constraints> = new_cs
                 .iter()
                 .map(crate::constraints::widen_constraints)
@@ -5367,7 +5430,7 @@ impl<'a> InterpPass<'a> {
 
         let summary = self.summaries.borrow().get(&new_key).cloned();
         if let Some((cs, writes)) = summary {
-            if precise_count >= 50 {
+            if precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32 {
                 crate::assumptions::record(
                     crate::assumptions::Reason::MemoWidenedReuse,
                     new_scope.0.name(),
@@ -5382,7 +5445,7 @@ impl<'a> InterpPass<'a> {
                     cs
                 );
             }
-            record_memo_hit(&new_scope, precise_count >= 50, &writes);
+            record_memo_hit(&new_scope, precise_count >= crate::knob!("VERIFOPT_MEMO_WIDEN", 50) as u32, &writes);
             self.replay_writes(ctxt, cur_scope, args, &writes);
             return Ok(Some(cs));
         }
@@ -6872,7 +6935,7 @@ impl<'a> InterpPass<'a> {
         drop(_timing_guard);
 
         let _timing_guard = self.timing_span(TimingCat::TermFinishFrameCheckDepth, cur_scope);
-        if *self.rec_depth.borrow() > MAX_DEPTH {
+        if *self.rec_depth.borrow() > crate::knob!("VERIFOPT_MAX_DEPTH", MAX_DEPTH as usize) as u32 {
             *self.rec_depth.borrow_mut() -= 1;
             self.incomplete.borrow_mut().insert(cur_scope.clone());
             if scope_matches_trace_filter(cur_scope) {

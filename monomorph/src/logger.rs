@@ -32,6 +32,8 @@ impl VOLogger {
         chamax: &HashMap<(DefId, usize, GenericArgs), crate::chamax::ChaMax>,
         unreached: &HashSet<(DefId, usize, GenericArgs)>,
     ) -> Result<(), Error> {
+        // Which plugin produced these stats (build.rs).
+        writeln!(&mut self.stats_file, "Plugin: verifopt {}; rupta {}", env!("VERIFOPT_VERSION"), env!("RUPTA_VERSION"))?;
         let mut diff = Vec::new();
         let mut same = Vec::new();
 
@@ -158,6 +160,7 @@ impl VOLogger {
             write_provenance_line(&mut self.stats_file, key)?;
             write_chamax_line(&mut self.stats_file, chamax.get(key))?;
             write_source_line(&mut self.stats_file, unreached.contains(key), cha, fsa)?;
+            crate::missed::write_line(&mut self.stats_file, key)?;
             // (entries in this section end with a blank line)
             writeln!(&mut self.stats_file)?;
         }
@@ -180,6 +183,7 @@ impl VOLogger {
             write_provenance_line(&mut self.stats_file, key)?;
             write_chamax_line(&mut self.stats_file, chamax.get(key))?;
             write_source_line(&mut self.stats_file, unreached.contains(key), cha, fsa)?;
+            crate::missed::write_line(&mut self.stats_file, key)?;
         }
 
         Ok(())

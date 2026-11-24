@@ -293,6 +293,18 @@ pub fn record(reason: Reason, name: String, risks: impl FnOnce() -> Vec<&'static
 }
 
 /// A call to `fndef` answered for `reason`.
+/// The reasons recorded per function name (missed.rs: which calls the
+/// analysis answered from the callee's signature).
+pub fn reasons_by_name() -> std::collections::HashMap<String, Vec<Reason>> {
+    LOG.with(|log| {
+        let mut m: std::collections::HashMap<String, Vec<Reason>> = std::collections::HashMap::new();
+        for (r, n) in log.borrow().entries.keys() {
+            m.entry(n.clone()).or_default().push(*r);
+        }
+        m
+    })
+}
+
 pub fn record_call(reason: Reason, fndef: &FnDef) {
     record(reason, fndef.0.name(), || signature_risks(&fndef.fn_sig()));
 }

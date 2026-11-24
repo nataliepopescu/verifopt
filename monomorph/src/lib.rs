@@ -16,6 +16,17 @@ use std::fs;
 
 use log::debug;
 
+/// An analysis threshold, overridable for experiments (the widening audit):
+/// the environment variable's value if set and numeric, else `default` -
+/// read once per use site.
+#[macro_export]
+macro_rules! knob {
+    ($var:literal, $default:expr) => {{
+        static K: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *K.get_or_init(|| std::env::var($var).ok().and_then(|v| v.parse().ok()).unwrap_or($default))
+    }};
+}
+
 pub mod assumptions;
 pub mod chamax;
 pub mod common;
@@ -25,6 +36,7 @@ pub mod error;
 pub mod interp;
 pub mod logger;
 pub mod merge;
+pub mod missed;
 //pub mod projection;
 pub mod rewrite;
 pub mod rta;

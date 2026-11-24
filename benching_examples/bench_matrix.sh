@@ -14,9 +14,11 @@
 # (VERIFOPT_RTA=1, rupta's RTA as published, instead of the analysis) and rtax_K
 # rows (VERIFOPT_RTA=ext, with verifopt's extensions), ander_K / cs1_K rows
 # (VERIFOPT_RUPTA=ander / cs:1, rupta's pointer analyses as published) only
-# vofb_K rows (verifopt with VERIFOPT_FALLBACK=rta: extended RTA's sets before
-# CHA, and the compiled-instances filter) and voco_K (VERIFOPT_COMPILED_ONLY=1,
-# the filter alone) via ROWS; a _roots suffix (before _canon) starts every analysis from the same
+# verifopt is core-verifopt (the RTA fallback, the default since Nov 23:
+# extended RTA's sets before CHA, and the compiled-instances filter); via ROWS:
+# vocha_K (VERIFOPT_FALLBACK=cha, the analysis before that), vofb_K (the
+# fallback named explicitly - the same as verifopt since Nov 23) and voco_K
+# (VERIFOPT_COMPILED_ONLY=1 without the fallback: the filter alone); a _roots suffix (before _canon) starts every analysis from the same
 # roots (VERIFOPT_ROOTS=shared: std's runtime around main + the panic handler).
 # Rewrites are
 # unguarded (the default). Every build compiles std from source (-Zbuild-std
@@ -125,7 +127,8 @@ build() {
         verifopt_k*) cv "$cfg" "$row" --max-candidates "${base#verifopt_k}" "${canon[@]}" ;;
         rung3_k*) VERIFOPT_CHA_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#rung3_k}" "${canon[@]}" ;;
         vofb_k*) VERIFOPT_FALLBACK=rta cv "$cfg" "$row" --max-candidates "${base#vofb_k}" "${canon[@]}" ;;
-        voco_k*) VERIFOPT_COMPILED_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#voco_k}" "${canon[@]}" ;;
+        voco_k*) VERIFOPT_FALLBACK=cha VERIFOPT_COMPILED_ONLY=1 cv "$cfg" "$row" --max-candidates "${base#voco_k}" "${canon[@]}" ;;
+        vocha_k*) VERIFOPT_FALLBACK=cha cv "$cfg" "$row" --max-candidates "${base#vocha_k}" "${canon[@]}" ;;
         rta_k*) VERIFOPT_RTA=1 cv "$cfg" "$row" --max-candidates "${base#rta_k}" "${canon[@]}" ;;
         rtax_k*) VERIFOPT_RTA=ext cv "$cfg" "$row" --max-candidates "${base#rtax_k}" "${canon[@]}" ;;
         ander_k*) VERIFOPT_RUPTA=ander cv "$cfg" "$row" --max-candidates "${base#ander_k}" "${canon[@]}" ;;
@@ -206,6 +209,9 @@ wait_for_builds() {
 # INVOCATIONS shuffled runs of every (config, row, workload), pinned to one
 # core; one CSV line per run: config,row,workload,iters,ns_per_dispatch,checksum
 time_runs() {
+  # One timing run at a time: two on the same core time-slice each other.
+  exec 9>"$HERE/results/.timing.lock"
+  if ! flock -n 9; then echo "another timing run holds $HERE/results/.timing.lock: not starting" >&2; exit 1; fi
   if ! boost_ok; then
     echo "boost is on ($BOOST_FILE = $(cat "$BOOST_FILE")): disable it first:" >&2
     echo "  echo 0 | sudo tee $BOOST_FILE" >&2

@@ -19,7 +19,8 @@ for row in "$@"; do
     plain) args=(--skip-analysis --skip-rewrite) ;;
     rung3_k*) env+=(VERIFOPT_CHA_ONLY=1); args=(--max-candidates $k) ;;
     verifopt_k*) args=(--max-candidates $k) ;;
-    voco_k*) env+=(VERIFOPT_COMPILED_ONLY=1); args=(--max-candidates $k) ;;
+    voco_k*) env+=(VERIFOPT_FALLBACK=cha VERIFOPT_COMPILED_ONLY=1); args=(--max-candidates $k) ;;
+    vocha_k*) env+=(VERIFOPT_FALLBACK=cha); args=(--max-candidates $k) ;;
     vofb_k*) env+=(VERIFOPT_FALLBACK=rta); args=(--max-candidates $k) ;;
     rta_k*) env+=(VERIFOPT_RTA=1); args=(--max-candidates $k) ;;
     rtax_k*) env+=(VERIFOPT_RTA=ext); args=(--max-candidates $k) ;;

@@ -425,12 +425,17 @@ pointing at the `rust-mono-rewrite` toolchain.
   `loop_while_let` ({Cat, Dog} each; with `VERIFOPT_LOOP_PASSES=1` 4 of them
   fail, `loop_accumulate` missing the Dog it calls); the rest of the suite
   unchanged (61 pass, same 5 red). Cost: imix / ripgrep runs pending.
-  **Gap (Nov 24): only the body's locals are widened**, while convergence
-  watches every place the walk wrote - statics, places written through
-  pointers, callees' scope stores (which accumulate their argument values).
-  A loop whose change lives there can't settle and is given up on ("loop
-  not converged": ~3,100 on twovariant / visitor). Task: widen every place
-  the last walk changed (and decide whether callee scope stores count).
+  Widening covers the changed variables of every scope store the walk
+  changed (callees' stores, the caller's places written through pointers),
+  not statics: a static's synthetic scope has no body (skipped) and
+  `MapKey::Static` keys aren't handled. A loop changing only a static would
+  end in the give-up; checked Nov 24, no give-up ("loop not converged even
+  after widening") in any current stats (twovariant, visitor, the Morphic
+  ports, imix) - the ~3,000 "loop not converged in VERIFOPT_LOOP_PASSES
+  walks" entries per program are the sound widenings. What the 40-walk
+  audit run found missing in words_trie came from widened closure values
+  meeting the unknown-`dyn Fn` gap (fixed by the unknown-receiver change
+  below), not from the widening itself.
 - **Unknown receiver parts get RTA's set** (Nov 24, with the RTA fallback):
   while get_impls_fsa resolves a dispatch's receiver, an unknown part - a
   `Dynamic` object (whatever trait it names: supertrait methods too) or an
@@ -1090,8 +1095,8 @@ pointing at the `rust-mono-rewrite` toolchain.
   widening_audit/` - `summarize.py`, `summary.txt`; per-site comparison
   `benching_examples/compare_sets.py A B [--list]`). Phase 1 (assumption
   counts, `widening_audit.py`): merge widening 150-340k events (twovariant,
-  visitor, imix, lisp, sudoku, primes_sieve), loops not converged ~3,100
-  (twovariant, visitor), memo reuse under widened keys 13-23k (twovariant,
+  visitor, imix, lisp, sudoku, primes_sieve), loop widenings ~3,100 (sound;
+  no loop given up), memo reuse under widened keys 13-23k (twovariant,
   visitor), captured-value widening 4,900 (primes_sieve). Phase 2:
 
   | relaxed | sites | mean time | peak | not done in 40 min |
@@ -1103,8 +1108,9 @@ pointing at the `rust-mono-rewrite` toolchain.
   | 40 loop walks | 3 wider, 1 narrower | x1.17 | x1.06 | 0 |
   | depth 200 | - | x0.99 | x0.99 | 0 |
 
-  "Wider" = the base run missed targets: memo reuse (§6) and the loop
-  give-up / unknown `dyn Fn` receivers (§3). None of those sites was
+  "Wider" = the base run missed targets: memo reuse (§6, fixed by `382c92a`)
+  and widened closure values at unknown `dyn Fn` receivers (§3, fixed by the
+  unknown-receiver change). None of those sites was
   rewritten in the current builds (K=1 too many targets; the K=4
   `fmt::write` calls stay dynamic). The merge limit costs precision but
   nothing else (removal pending a ripgrep / imix check); the size limit is

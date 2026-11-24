@@ -1,7 +1,7 @@
 # verifopt — handoff notes
 
 Context for continuing this work in Claude Code. Started at the end of a long
-debugging/design conversation (Sept–Oct 2026), last updated Nov 6 2026. Verify against
+debugging/design conversation (Sept–Oct 2026), last updated Nov 24 2026. Verify against
 `git log` in each repo before assuming anything below is applied.
 
 **Rule (Nov 6 2026): rewrites are unguarded - the analysis is assumed sound.**
@@ -161,6 +161,27 @@ VERIFOPT_LOG=monomorph=warn RUSTC_LOG=rustc_codegen_ssa::mir::verifopt_rewrite=d
   - `VERIFOPT_TRACE_ESCAPE=1`: each escape into uninterpreted code (the
     objects recorded) and, per site, the targets escaped objects add (§3
     "Escaping arguments").
+  - `VERIFOPT_MISSED=1` (`missed.rs`): per compiled site, why the analysis
+    reached it or not - extended RTA's reach graph followed from the walked
+    functions, edges out of the walk classified (0 reached, 1 RTA-approx
+    dead code, 2 unknown closure receivers, 3 signature fallback, 4 missing
+    analysis (drops), 5 other entry points, 6 pruning, 7 bookkeeping);
+    `Missed:` lines in the stats, `missed_sites.csv`, `missed_edges.csv`;
+    `benching_examples/missed_summary.py` sums them for the dashboard.
+    `VERIFOPT_TRACE_MISSED_ARGS=1`: for category-7 edges, RTA's instance
+    args next to the walked ones.
+  - `VERIFOPT_TRACE_RTA_LOOKUP=1`: each RTA-fallback lookup (the `dyn` type,
+    whether RTA knows it, types it skips).
+  - Widening thresholds as knobs (`crate::knob!`, read once), for audits
+    only: `VERIFOPT_MERGE_WIDEN` (50 disjuncts), `VERIFOPT_VALUE_WIDEN`
+    (5000 nodes), `VERIFOPT_WRITE_WIDEN` (50), `VERIFOPT_MEMO_WIDEN` (50
+    argument sets), `VERIFOPT_MAX_DEPTH` (50), `VERIFOPT_LOOP_WIDEN_ROUNDS`
+    (3). Results: §4 "Widening audit".
+  - Every stats file starts with `Plugin: verifopt <commit>[+dirty.<diff
+    hash>]; rupta <...>` (`monomorph/build.rs`), and the analysis log line
+    names them too. The dashboard's per-card stamps come from
+    `benching_examples/results/versions.csv` (dataset `versions`; its
+    `_current` row marks data from older versions stale).
   - Visit counts don't compare across plugin versions that re-simulate
     differently (Nov 3: the epoch fix halved visits for the same results);
     compare runs by wall time to the same state (memo entries) or to the end.
@@ -404,6 +425,48 @@ pointing at the `rust-mono-rewrite` toolchain.
   `loop_while_let` ({Cat, Dog} each; with `VERIFOPT_LOOP_PASSES=1` 4 of them
   fail, `loop_accumulate` missing the Dog it calls); the rest of the suite
   unchanged (61 pass, same 5 red). Cost: imix / ripgrep runs pending.
+  **Gap (Nov 24): only the body's locals are widened**, while convergence
+  watches every place the walk wrote - statics, places written through
+  pointers, callees' scope stores (which accumulate their argument values).
+  A loop whose change lives there can't settle and is given up on ("loop
+  not converged": ~3,100 on twovariant / visitor). Task: widen every place
+  the last walk changed (and decide whether callee scope stores count).
+- **Unknown receiver parts get RTA's set** (Nov 24, with the RTA fallback):
+  while get_impls_fsa resolves a dispatch's receiver, an unknown part - a
+  `Dynamic` object (whatever trait it names: supertrait methods too) or an
+  empty value (a call answered from its signature, `black_box`) -
+  contributes nothing and sets `dyn_unknown_seen`; interp_virtual_call
+  then adds RTA's instances (`rta::lookup`) to the known values'
+  candidates, or CHA's impls when RTA has no list for that `dyn` type.
+  Before, the unknown part gave CHA's impls, which for `Fn*` are only
+  `<Box<F> as Fn>` / `<Exclusive<F> as Fn>` - no closures - so when known
+  values were mixed in, the closures behind the unknown part were never
+  interpreted (only an all-unknown receiver got RTA's set). Also fixed:
+  RTA's type list for a `dyn Fn` can hold a type that doesn't implement it
+  (`NonNull<dyn Fn>`, from `Box`'s inner unsize coercion); resolving it
+  was a span_bug that made the whole lookup fail - now skipped
+  (`Instance::try_resolve` first).
+- **Caller completeness** (Nov 24, with the RTA fallback; `rewrite.rs`,
+  `missed::incomplete_callers`): a site's set is the union over the walked
+  calls of its function, so it can miss targets when some unanalyzed path
+  reaches that function. The functions reachable in RTA's graph from an
+  edge out of the walk with a gap cause (categories 2, 3, 4, 5, 7 - not 1
+  "excluded by the analysis's set" or 6 pruning), walked functions
+  included, are incomplete; their analysis sites take RTA's exact set when
+  it covers the analysis's, else the analysis's plus RTA's (or CHA's).
+  Stats line `Callers: incomplete; ...`; `VERIFOPT_TRUST_CALLERS=1` turns
+  it off. Found as Morphic parse_json's segfault (vocha / voco builds): a
+  shared `Option::map` instance's `f(x)` got only `skip_post`'s closure, the
+  call from `parse::map`'s closure - reached only through an unknown `dyn
+  Fn` - was never walked, and the K=1 `single` called the wrong closure.
+  Fixture `unknown_fn_receiver` (reduced; red with `VERIFOPT_FALLBACK=cha`
+  by design, passes with the RTA fallback). Bookkeeping trap fixed on the
+  way: the interpreter keys a closure reached by dispatch with the
+  closure's args *followed by* the method's (`Self` = the `dyn Fn` type,
+  the argument tuple), RTA by its own args only - missed.rs now counts a
+  walked key whose args start with RTA's as that instance (it had flagged
+  every dispatched closure "walked with other generic args", category 7,
+  and tainted everything after it).
 - **Errors**: call error paths truncate both stacks to their pre-call length
   (`unwind_stacks_to`); nested re-interpretation deeper than `MAX_DEPTH`
   (50) answers the call from its signature ("recursion depth limit").
@@ -1020,6 +1083,52 @@ pointing at the `rust-mono-rewrite` toolchain.
       these direct calls. Under VFE plain already has only 2 dyn calls of
       the rewritten traits: LLVM's whole-program devirtualization resolves
       them itself.
+- **Widening audit, Nov 24** (core-verifopt, own entry, K=1, analysis only;
+  plugin `3619d190d6+dirty.772a257d`; twovariant, visitor, 12 Morphic
+  ports; each widening relaxed in turn vs a base run, 12 GB / 40 min caps;
+  job tmp `audit_runs.sh`; results `benching_examples/results/
+  widening_audit/` - `summarize.py`, `summary.txt`; per-site comparison
+  `benching_examples/compare_sets.py A B [--list]`). Phase 1 (assumption
+  counts, `widening_audit.py`): merge widening 150-340k events (twovariant,
+  visitor, imix, lisp, sudoku, primes_sieve), loops not converged ~3,100
+  (twovariant, visitor), memo reuse under widened keys 13-23k (twovariant,
+  visitor), captured-value widening 4,900 (primes_sieve). Phase 2:
+
+  | relaxed | sites | mean time | peak | not done in 40 min |
+  |---|---|---|---|---|
+  | merge limit off | 6 narrower | x1.03 | x0.96 | 0 |
+  | value-size limit off | 3 narrower | x1.04 | x1.02 | 3 |
+  | written-field limit off | - | x0.99 | x1.00 | 0 |
+  | memo-key widening off | **8 wider** | x1.21 | x1.14 | 2 |
+  | 40 loop walks | 3 wider, 1 narrower | x1.17 | x1.06 | 0 |
+  | depth 200 | - | x0.99 | x0.99 | 0 |
+
+  "Wider" = the base run missed targets: memo reuse (§6) and the loop
+  give-up / unknown `dyn Fn` receivers (§3). None of those sites was
+  rewritten in the current builds (K=1 too many targets; the K=4
+  `fmt::write` calls stay dynamic). The merge limit costs precision but
+  nothing else (removal pending a ripgrep / imix check); the size limit is
+  the one that buys speed (needs a lossless replacement first).
+- **Morphic full rebuild + timing, Nov 24** (job tmp `mx_full.sh`,
+  `mx_time.sh`; builds `mf_<port>_<row><K>_target`, binaries
+  `morphic-ex/rows_full/<row>/`; all analysis rows `--canonical` at K=1 and
+  4, own entry and shared roots). Checks (`results/morphic-ex/full/
+  checks.txt`): core-verifopt passes its 15 cases (no parse_json / calc /
+  unify builds), rung 3 and RTA ext pass all 19, the CHA-fallback verifopt
+  and compiled-only rows fail parse_json (segfault - the caller-
+  completeness bug, §3), RTA and rupta fail sudoku (segfault at exit in
+  `Once::call`). Timing stopped after round 4 of 10 (13:46) to fix the
+  analysis first: `results/morphic-ex/full/timing_20261124_091209.csv`,
+  4-5 runs per build, on the dashboard as a separate "before" card
+  (dataset `mx_timing_nov24`; nothing significant at that run count).
+- **#55 + caller completeness on the audit programs, Nov 24** (job tmp
+  `fix_runs.sh`, results `benching_examples/results/fix55/`; the first run,
+  with the closure-args bookkeeping bug, in `fix55_false_taint/`): against
+  the audit base, 3-12 sites per program narrower - every dropped target
+  checked to be outside extended RTA's set (67 of 71 drop exactly `<Box<F>
+  as Fn>::call` / `<Exclusive<F> as Fn>::call`, the CHA candidates the
+  unknown part used to give) - and words_trie / primes_sieve gain the
+  closures the audit found missing.
 
 ## 5. Done: tock merged into one crate (boards/imix)
 
@@ -1304,7 +1413,9 @@ Gotchas hit doing it:
   logs, pending return aliases and the depth limit: days of work plus a
   ripgrep cost risk. Do it when the one-revisit approximation proves too
   weak on a real case.
-- **Unknown `dyn Fn` receivers have no candidates (pinned Nov 20).** A
+- **Unknown `dyn Fn` receivers have no candidates (pinned Nov 20; done
+  with the RTA fallback Nov 24, §3 "Unknown receiver parts get RTA's set";
+  with `VERIFOPT_FALLBACK=cha` still as below).** A
   receiver that is \"any value\" of a `dyn Fn*` type (`Dynamic([Fn])`, e.g.
   after a recursion cut or a widening) resolves to CHA's explicit `Fn`
   impls only (`<Box<F> as Fn>`, `<Exclusive<F> as Fn>`): closures and fn
@@ -1343,7 +1454,25 @@ Gotchas hit doing it:
   goldens in sets only. Matrix / imix rows `voco_kK`, `vofb_kK`. Changes
   the fallback's assumption: RTA's set holds only if RTA saw every vtable
   creation (entry points neither models: signal / interrupt handlers).
-  Open: make the fallback the default.
+  Made the default on Nov 23 (next entry).
+- **Core-verifopt = the RTA fallback, the default since Nov 23.** The
+  analysis to improve from now on is verifopt with the RTA fallback (above),
+  now on when `VERIFOPT_FALLBACK` is unset; `VERIFOPT_FALLBACK=cha` is the
+  analysis before (matrix / imix row `vocha_kK`; `voco_kK` sets it too, so it
+  stays the compiled-instances filter alone; `vofb_kK` = `verifopt_kK` now).
+  Results labelled "verifopt" from before Nov 23 are the `cha` analysis. The
+  fixture harness runs with `cha` unless `VERIFOPT_FALLBACK` is set (the
+  goldens test the interpreter); core-verifopt's calls:
+  `VERIFOPT_FALLBACK=rta VERIFOPT_TEST_CALLS_ONLY=1`. Open: the fallback hits
+  the 2 h limit on Morphic `parse_json` / `calc` / `unify` (Nov 24, with
+  the unknown-receiver and caller-completeness changes: parse_json still
+  over 40 min). Kept: an equality cache in `Constraints`' `PartialEq`
+  (`EQ_PAIRS`, Weak-validated, lossless). Reverted as lossy (the user's
+  rule: no new widening): a bounded union in `Constraints::push` and
+  context-free RTA-fallback candidates. Lossless ideas not tried yet:
+  hash-consing, cyclic (regular-tree) values for recursive closures, loop
+  acceleration, memo keys on the read projection of arguments, parametric
+  summaries.
 - **Fn-pointer calls modeled like RTA (future, Nov 21).** Where verifopt
   answers an indirect call from its signature (unknown callee: "fn-pointer
   call (not followed)" in `--ASSUMPTIONS--`), use RTA's rule instead: the
@@ -1378,6 +1507,13 @@ Gotchas hit doing it:
   /sys/devices/system/cpu/cpufreq/boost` (the user runs it). Never time while
   builds run. Timings before Nov 22 (incl. the Nov 22 LTO run's twovariant
   part) ran with boost on.
+- **Missed-site attribution for every rung (Nov 23-24)**: `VERIFOPT_MISSED=1`
+  (§2) for the analysis and the baselines (RTA / rupta use their reached
+  functions as the walked set; rung 3 reaches every site); run for
+  twovariant / visitor (default + LTO configs), the 15 Morphic ports and
+  imix, own entry and shared roots; dashboard dataset `missed_sites`
+  ("Missed site causes" cards). Missing: core-verifopt on parse_json / calc
+  / unify, and the CHA-fallback verifopt on imix (timed out).
 - **Benchmark workloads that isolate the dispatch (pinned Nov 22, later).**
   twovariant / visitor's `work` bodies are 1-2 ALU ops on the loop index, not
   on the previous iteration, so they cost < 1 cycle (rewritten
@@ -1432,7 +1568,14 @@ Gotchas hit doing it:
   incomplete candidate lists); `VERIFOPT_HOOK_ALL_SITES=1` restores edges
   for every stored site. Before, the edges alone moved ripgrep's `.text` by
   -8 to +27 KB (and `.rodata` by up to +133 KB) depending on the store.
-- **Memo reuse under widened keys** (open, unsound; plan B). Widening itself
+- **Memo reuse under widened keys** (open, unsound; plan B - decided Nov
+  24: on a widened-key miss interpret in isolation with the widened key's
+  values, store, serve the call as a hit; plan in
+  `~/.claude/plans/how-would-you-do-humming-twilight.md`). Confirmed on
+  the benchmarks by the Nov 24 widening audit (§4): with memo widening off,
+  twovariant / visitor gain `<String as fmt::Write>::write_str` at three
+  `std::fmt::write` sites, primes_sieve closures at `foldl` / `for_each`
+  (the latter recovered by the unknown-receiver change too). Widening itself
   is sound - it only loses precision. What isn't: after 50 distinct
   argument sets a function's memo keys drop ADT fields, and a hit returns a
   result computed for the *narrower* argument that first filled the entry

@@ -9,7 +9,11 @@
 #                     flow-insensitive joins)
 # Sites are matched by caller, basic block and generic args, targets by
 # function name (DefIds differ between runs).
-# Usage: extra_targets.py VERIFOPT_STATS OTHER_STATS OUT_CSV
+#   RTA fallback      an unknown / empty receiver part got extended RTA's set
+#                     (core-verifopt, Nov 24: #55 and the empty-set fallback);
+#                     needs RTA_STATS (extended RTA's stats for the same build
+#                     config): the target is in RTA's set at that site
+# Usage: extra_targets.py VERIFOPT_STATS OTHER_STATS OUT_CSV [RTA_STATS]
 import csv, re, sys, collections
 
 NAME = r'(?:\[|, )\(DefId \{ id: \d+, name: "([^"]*)"'
@@ -35,6 +39,7 @@ def sites(path):
 
 vo, other, out = sys.argv[1:4]
 V, O = sites(vo), sites(other)
+RX = sites(sys.argv[4]) if len(sys.argv) > 4 else {}
 rows = []
 totals = collections.Counter()
 for k in sorted(set(V) & set(O), key=lambda k: V[k]["span"]):
@@ -42,7 +47,9 @@ for k in sorted(set(V) & set(O), key=lambda k: V[k]["span"]):
     extra = v["fsa"] - o["fsa"]
     cat = collections.Counter()
     for t in extra:
+        rta = RX.get(k, {}).get("fsa", set())
         c = ("escaped" if t in v["escaped"] else "unknown receiver" if t in v["unknown"]
+             else "RTA fallback" if (v["unknown"] or v["empty"]) and t in rta
              else "CHA fallback" if v["empty"] and t in v["cha"] else "from values")
         cat[c] += 1
     totals["sites"] += 1
@@ -53,7 +60,7 @@ for k in sorted(set(V) & set(O), key=lambda k: V[k]["span"]):
     rows.append(dict(span=v["span"], caller=v["caller"], verifopt=len(v["fsa"]), other=len(o["fsa"]),
                      cha=len(v["cha"]), extra=len(extra), missing=len(o["fsa"] - v["fsa"]),
                      escaped=cat["escaped"], unknown_receiver=cat["unknown receiver"],
-                     cha_fallback=cat["CHA fallback"], from_values=cat["from values"],
+                     cha_fallback=cat["CHA fallback"], rta_fallback=cat["RTA fallback"], from_values=cat["from values"],
                      extra_targets="; ".join(sorted(extra)), missing_targets="; ".join(sorted(o["fsa"] - v["fsa"]))))
 w = csv.DictWriter(open(out, "w", newline=""), fieldnames=list(rows[0].keys()) if rows else ["span"])
 w.writeheader(); w.writerows(rows)

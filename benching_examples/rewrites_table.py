@@ -1,4 +1,5 @@
-# Rewrite numbers per (rung, K, canonical) for one benchmark, default config:
+# Rewrite numbers per (rung, K, canonical) for one benchmark, one config
+# (RW_CONFIG, default "default"; with RW_PREFIX for its results dirs):
 # sites (per site from stats: not reached, or the analysis's set of impl
 # functions narrower than / same as / wider than CHA's), edit kinds
 # (verifopt_edit_kind_stats.txt),
@@ -15,13 +16,16 @@ if os.environ.get("RW_TEXT"):
     for line in open(os.environ["RW_TEXT"]):
         m = re.search(r"\| (\S+) \| rc 0 \|.*\| text (\d+) \|", line)
         if m: texts[m.group(1)] = m.group(2)
-rungs = [("rung3", "Rung 3 (CHAmax everywhere)"), ("verifopt", "verifopt"),
-         ("voco", "verifopt, compiled instances only"), ("vofb", "verifopt, RTA fallback"),
+# "verifopt" rows are core-verifopt (the RTA fallback, the default since Nov
+# 23), labelled as the dashboard's other tabs do; vofb rows (the fallback
+# named explicitly, before Nov 23) are the same analysis.
+rungs = [("rung3", "Rung 3 (CHAmax everywhere)"), ("verifopt", "verifopt, RTA fallback"),
+         ("voco", "verifopt, compiled instances only"),
          ("rta", "RTA as published"), ("rtax", "RTA, verifopt's additions"),
          ("ander", "rupta Andersen"), ("cs1", "rupta call-site sensitive, k=1")]
 checks = {}
 for line in (open(check_txt) if check_txt != "-" else []):
-    m = re.match(r"default (\S+) checksums\+exit (ok|BAD)", line)
+    m = re.match(os.environ.get("RW_CONFIG", "default") + r" (\S+) checksums\+exit (ok|BAD)", line)
     if m: checks[m.group(1)] = m.group(2)
 # roots: "own" (each analysis's published entry) or "shared" (VERIFOPT_ROOTS=
 # shared, row suffix _roots); "both" where the setting changes nothing: rung 3
@@ -124,7 +128,7 @@ if len(sys.argv) > 4:
                 continue
             c = collections.Counter()
             f = collections.Counter()
-            falls_back = key in ("verifopt", "voco", "vofb")
+            falls_back = key in ("verifopt", "voco")
             for b in bl:
                 own = fns(b, "FSA")
                 unreached = bool(re.search(r"^Source: not reached", b, re.M))

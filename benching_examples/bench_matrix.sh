@@ -94,6 +94,16 @@ cv() {
   local an; an=$(grep -ho 'verifopt: analysis phase [0-9.]*' "$RESULTS/build_${cfg}_${row}.log" | awk '{s+=$4} END {print s+0}')
   [ -f "$RESULTS/build_times.csv" ] || echo "date,config,row,rc,wall_s,maxrss_kb,analysis_s,other_builds" > "$RESULTS/build_times.csv"
   echo "$(date +%FT%T),$cfg,$row,$rc,${times% *},${times#* },$an,$others" >> "$RESULTS/build_times.csv"
+  # PRUNE=1: keep only the binary of the target dir (~220 MB per build-std
+  # build otherwise); the results dir (store, stats) is kept as is.
+  if [ -n "${PRUNE:-}" ]; then
+    local td bp; td=$(tdir "$cfg" "$row"); bp=$(binpath "$cfg" "$row")
+    if [ -f "$bp" ]; then
+      mv "$bp" "$td.bin" && rm -rf "$td" && mkdir -p "$(dirname "$bp")" && mv "$td.bin" "$bp"
+    else
+      rm -rf "$td"
+    fi
+  fi
   return $rc
 }
 

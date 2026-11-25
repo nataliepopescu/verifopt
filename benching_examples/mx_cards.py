@@ -64,7 +64,10 @@ for order, (row, label) in enumerate(ROWS):
         c, f, n = collections.Counter(), collections.Counter(), 0
         falls_back = row in ("verifopt", "vocha", "voco")
         for p in PORTS:
-            bl = blocks(f"{M}/verifopt_results_at_default_{p}_{row}{'_roots' if shared else ''}_target/stats")
+            # core-verifopt: the fat-LTO builds of Nov 24 (ml_*), others the
+            # default-profile attribution builds
+            r = f"{row}{'_roots' if shared else ''}"
+            bl = blocks(f"{M}/verifopt_results_ml_{p}_{r}1_target/stats" if row == "verifopt" else f"{M}/verifopt_results_at_default_{p}_{r}_target/stats")
             if bl is None:
                 continue
             n += 1
@@ -92,14 +95,20 @@ w.writeheader(); w.writerows(cand_rows)
 print(len(cand_rows), "candidate rows")
 
 # Rewrites from the rung builds (own entry, --canonical), summed over ports.
-RUNG_BUILDS = [("vo", "verifopt"), ("vofb", "verifopt, RTA fallback"), ("rta", "RTA as published"),
-               ("ander", "rupta Andersen"), ("cs1", "rupta call-site sensitive, k=1")]
+# Rewrites per rung: core-verifopt from the Nov 24 fat-LTO builds (ml:),
+# the other rungs from the Nov 24 default-profile builds (mf:, after the
+# rule that baselines get no CHA fallback; the Nov 20 bm_ builds predate it).
+RUNG_BUILDS = [("mf:rung3", "Rung 3 (CHAmax everywhere)"), ("mf:vocha", "verifopt"), ("ml:verifopt", "verifopt, RTA fallback"),
+               ("mf:voco", "verifopt, compiled instances only"), ("mf:rta", "RTA as published"),
+               ("mf:rtax", "RTA, verifopt's additions"), ("mf:ander", "rupta Andersen"),
+               ("mf:cs1", "rupta call-site sensitive, k=1")]
 rw_rows = []
 for order, (v, label) in enumerate(RUNG_BUILDS):
     for k in ("1", "4"):
         kinds, n = collections.Counter(), 0
         for p in PORTS:
-            d = f"{M}/verifopt_results_bm_{p}_{v}{k}_target"
+            # "<ml|mf>:<row>": Nov 24 builds, canonical at K=1 and 4
+            d = f"{M}/verifopt_results_{v[:2]}_{p}_{v[3:]}{k}_target"
             if not os.path.exists(f"{d}/stats"):
                 continue
             n += 1
@@ -116,12 +125,13 @@ print(len(rw_rows), "rewrite rows")
 # verifopt (core) against rupta Andersen, shared roots, per port.
 all_rows, fields = [], None
 for p in PORTS:
-    a = f"{M}/verifopt_results_at_default_{p}_verifopt_roots_target/stats"
+    a = f"{M}/verifopt_results_ml_{p}_verifopt_roots1_target/stats"
     b = f"{M}/verifopt_results_at_default_{p}_ander_roots_target/stats"
     if not (os.path.exists(a) and os.path.exists(b)):
         continue
     tmp = f"{out}/.mx_extra_{p}.csv"
-    subprocess.run([sys.executable, "extra_targets.py", a, b, tmp], check=True, capture_output=True)
+    rx = f"{M}/verifopt_results_at_default_{p}_rtax_target/stats"
+    subprocess.run([sys.executable, "extra_targets.py", a, b, tmp] + ([rx] if os.path.exists(rx) else []), check=True, capture_output=True)
     for r in csv.DictReader(open(tmp)):
         r["span"] = f"{p}: {r['span']}"
         fields = fields or list(r.keys())

@@ -363,9 +363,10 @@ impl Callbacks for FsaCallbacks {
                 // The baseline's reached functions (missed.rs).
                 let mut baseline_reached = Vec::new();
                 // After the analysis: a site it left at CHA (its functions are
-                // CHA's), never reached, or gave exactly RTA's functions takes
-                // RTA's exact instances - complete, so 1..=K of them are rewritten
-                // as `single exact` / `pointers exact` (rta_exact below). A site
+                // CHA's), never reached, or gave RTA's functions or more (a
+                // superset: the analysis wider than RTA) takes RTA's exact
+                // instances - complete, so 1..=K of them are rewritten as
+                // `single exact` / `pointers exact` (rta_exact below). A site
                 // where the analysis is narrower (or knows targets RTA doesn't)
                 // keeps the analysis's set.
                 if let Some(fb) = fallback_sites {
@@ -396,7 +397,9 @@ impl Callbacks for FsaCallbacks {
                         let mine = fns(mine);
                         let at_cha = cha.get(&key).is_some_and(|(_, c)| fns(c) == mine);
                         let span = span.clone();
-                        if unreached.contains(&key) || at_cha || mine == fns(&impls) {
+                        // RTA's functions a subset of the analysis's: equal, or the
+                        // analysis wider than RTA - RTA's (exact) set, as for CHA.
+                        if unreached.contains(&key) || at_cha || fns(&impls).is_subset(&mine) {
                             targets.insert(key.clone(), (span, impls));
                             unreached.remove(&key);
                             rta_exact.insert(key, exact);
@@ -442,7 +445,7 @@ impl Callbacks for FsaCallbacks {
                     }
                     crate::missed::INCOMPLETE.with(|m| *m.borrow_mut() = changed);
                     eprintln!(
-                        "verifopt: fallback RTA: {taken} sites take RTA's exact instances (left at CHA, not reached, or equal); \
+                        "verifopt: fallback RTA: {taken} sites take RTA's exact instances (left at CHA, not reached, equal or wider); \
                          {by_callers} analysis sites widened for incomplete callers ({} functions reached by unanalyzed paths)",
                         incomplete.len()
                     );

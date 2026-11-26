@@ -4298,9 +4298,24 @@ impl<'a> InterpPass<'a> {
         // read that unions nested values (opaque internals); as a target it
         // made the rewrite ask for `<closure as Fn<((),)>>` of a `Fn<(i64,)>`
         // closure, an ICE.
+        // Beyond the arguments, the whole signature: the closure's return
+        // type must be the `dyn` type's `Output` and its kind must implement
+        // the dispatched trait (`dyn Fn`: an Fn closure; `dyn FnMut`: Fn or
+        // FnMut) - Morphic lisp's `chars_to_nat` listed `range`'s closure (an
+        // `Iter<i64>` step) at a `dyn Fn(()) -> Option<(u8, Iter<u8>)>` call.
         if is_closure && let Some(GenericArgKind::Type(call_args_ty)) = genargs.0.get(1) {
+            let output = genargs.0.first().and_then(|g| match g {
+                GenericArgKind::Type(t) => dyn_fn_output(t),
+                _ => None,
+            });
+            let method = fndef.0.name();
+            let required = if method.ends_with("::call_once") { 3 } else if method.ends_with("::call_mut") { 2 } else { 1 };
             assoc_fn_impls_fsa.retain(|(_, closure_args)| {
-                closure_args.as_ref().is_none_or(|a| closure_takes_args(a, call_args_ty))
+                closure_args.as_ref().is_none_or(|a| {
+                    closure_takes_args(a, call_args_ty)
+                        && output.as_ref().is_none_or(|o| closure_returns(a, o))
+                        && closure_kind_rank(a).is_none_or(|k| k <= required)
+                })
             });
         }
         if trace_dispatch {
@@ -4368,17 +4383,25 @@ impl<'a> InterpPass<'a> {
             assoc_fn_impls_fsa = assoc_fn_impls_cha.clone();
         }
 
-        // VERIFOPT_FALLBACK=rta: where the analysis's set is empty or CHA's
-        // own (an unknown `dyn` receiver gives CHA's impls), RTA's exact
+        // VERIFOPT_FALLBACK=rta: where the analysis's set is empty, CHA's own
+        // (an unknown `dyn` receiver gives CHA's impls), or wider than RTA's
+        // (RTA's functions a strict subset of the analysis's), RTA's exact
         // instances instead - the types whose vtable for the trait some
         // reachable code creates, closures included (CHA lists none). The
         // site is recorded with RTA's functions (impl methods without args:
-        // recorded args mean the Self ADT's, not an instance's).
+        // recorded args mean the Self ADT's, not an instance's). A set equal
+        // to RTA's by function keeps the analysis's own instances (they can
+        // be fewer), one with targets RTA lacks stays the analysis's.
         let mut rta_candidates: Option<Vec<(DefId, Option<GenericArgs>, bool)>> = None;
         if let Some(lookup) = self.rta_lookup {
             let fns = |v: &[(DefId, Option<GenericArgs>)]| v.iter().map(|(d, _)| *d).collect::<HashSet<DefId>>();
-            if (fsa_empty || fns(&assoc_fn_impls_fsa) == fns(&assoc_fn_impls_cha))
-                && let Some(list) = lookup(&fndef.0, genargs)
+            let wider_than = |list: &[(DefId, Option<GenericArgs>, bool)]| {
+                let rta: HashSet<DefId> = list.iter().map(|(d, _, _)| *d).collect();
+                let own = fns(&assoc_fn_impls_fsa);
+                rta.len() < own.len() && rta.is_subset(&own)
+            };
+            if let Some(list) = lookup(&fndef.0, genargs)
+                && (fsa_empty || fns(&assoc_fn_impls_fsa) == fns(&assoc_fn_impls_cha) || wider_than(&list))
             {
                 let mut recorded: Vec<(DefId, Option<GenericArgs>)> = Vec::new();
                 for (d, a, closure) in &list {
@@ -7573,6 +7596,45 @@ fn closure_takes_args(closure_args: &GenericArgs, call_args_ty: &Ty) -> bool {
         _ => inputs.to_vec(),
     };
     params.len() == call_elems.len() && params.iter().zip(call_elems.iter()).all(|(a, b)| ty_matches_loose(a, b))
+}
+
+/// The `Output` a `dyn Fn*(..) -> T` type names (its FnOnce::Output
+/// projection), if any.
+fn dyn_fn_output(self_ty: &Ty) -> Option<Ty> {
+    let TyKind::RigidTy(RigidTy::Dynamic(preds, _)) = self_ty.kind() else { return None };
+    preds.iter().find_map(|p| match &p.value {
+        rustc_public::ty::ExistentialPredicate::Projection(proj) => match &proj.term {
+            rustc_public::ty::TermKind::Type(t) => Some(*t),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// Whether a closure (its generic args: .., kind, signature as a fn pointer,
+/// captures) returns `output` (loosely: lifetimes ignored, parameters match);
+/// true when the signature isn't readable.
+fn closure_returns(closure_args: &GenericArgs, output: &Ty) -> bool {
+    let n = closure_args.0.len();
+    let Some(GenericArgKind::Type(sig_ty)) = n.checked_sub(2).and_then(|i| closure_args.0.get(i)) else {
+        return true;
+    };
+    let TyKind::RigidTy(RigidTy::FnPtr(sig)) = sig_ty.kind() else { return true };
+    ty_matches_loose(&sig.value.output(), output)
+}
+
+/// A closure's kind from its kind type (i8 Fn, i16 FnMut, i32 FnOnce): 1, 2
+/// or 3 (a `dyn` call of rank r accepts closures of rank <= r); None when
+/// not readable.
+fn closure_kind_rank(closure_args: &GenericArgs) -> Option<u8> {
+    let n = closure_args.0.len();
+    let GenericArgKind::Type(k) = closure_args.0.get(n.checked_sub(3)?)? else { return None };
+    match k.kind() {
+        TyKind::RigidTy(RigidTy::Int(rustc_public::ty::IntTy::I8)) => Some(1),
+        TyKind::RigidTy(RigidTy::Int(rustc_public::ty::IntTy::I16)) => Some(2),
+        TyKind::RigidTy(RigidTy::Int(rustc_public::ty::IntTy::I32)) => Some(3),
+        _ => None,
+    }
 }
 
 /// Structural type equality ignoring lifetimes; a type parameter or anything

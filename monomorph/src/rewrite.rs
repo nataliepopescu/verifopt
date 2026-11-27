@@ -731,7 +731,8 @@ impl Callbacks for FsaCallbacks {
                 let mut exact_multi = 0usize;
                 let max_candidates = crate::chamax::max_candidates();
                 for (key, c) in chamax.iter().filter(|_| !baseline_mode) {
-                    // CHAmax, or VTmax under VERIFOPT_EXACT_FROM=vtables.
+                    // VTmax (CHAmax without vtable data, or under
+                    // VERIFOPT_EXACT_FROM=chamax).
                     let Some((total, instances)) = c.exact_bound() else {
                         continue;
                     };

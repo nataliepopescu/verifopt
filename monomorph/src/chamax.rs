@@ -59,9 +59,11 @@ pub struct ChaMax {
     pub vt_instances: Vec<(DefPathHash, Option<Vec<DefPathHash>>)>,
 }
 
-/// Which bound proves a site's single target (Store::exact): env
-/// VERIFOPT_EXACT_FROM=chamax (default) or vtables - so their effects can be
-/// compared on the same analysis.
+/// Which bound proves a site's single target (Store::exact) and lists a
+/// small site's exact instances: VTmax by default (since Nov 27: CHA now lists
+/// reference / blanket impls, whose compiled instances often sit in no vtable,
+/// so CHAmax lost rewrites VTmax still proves), CHAmax where no manifest lists
+/// vtables; VERIFOPT_EXACT_FROM=chamax for the bound before.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum ExactFrom {
     ChaMax,
@@ -70,8 +72,8 @@ pub enum ExactFrom {
 
 pub fn exact_from() -> ExactFrom {
     match std::env::var("VERIFOPT_EXACT_FROM").as_deref() {
-        Ok("vtables") => ExactFrom::Vtables,
-        _ => ExactFrom::ChaMax,
+        Ok("chamax") => ExactFrom::ChaMax,
+        _ => ExactFrom::Vtables,
     }
 }
 
@@ -81,7 +83,13 @@ impl ChaMax {
     pub fn exact_bound(&self) -> Option<(usize, &[(DefPathHash, Option<Vec<DefPathHash>>)])> {
         match exact_from() {
             ExactFrom::ChaMax => Some((self.total, &self.instances)),
-            ExactFrom::Vtables => self.vt_total.map(|t| (t, self.vt_instances.as_slice())),
+            // No vtable data (manifests from before the compiler recorded
+            // them): CHAmax.
+            ExactFrom::Vtables => Some(
+                self.vt_total
+                    .map(|t| (t, self.vt_instances.as_slice()))
+                    .unwrap_or((self.total, &self.instances)),
+            ),
         }
     }
 

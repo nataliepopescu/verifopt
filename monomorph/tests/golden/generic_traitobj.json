@@ -6,9 +6,12 @@
       "span": "src/main.rs:3:12: 3:17",
       "is_maybe_example": true,
       "cha": [
+        "<&mut std::array::drain::Drain<'_, '_, T, N, F> as std::ops::FnMut<(usize,)>>::call_mut",
         "<std::boxed::Box<F, A> as std::ops::FnMut<Args>>::call_mut",
         "<std::ops::try_trait::Wrapped<T, A, F> as std::ops::FnMut<(A,)>>::call_mut",
-        "<std::sync::Exclusive<F> as std::ops::FnMut<Args>>::call_mut"
+        "<std::sync::Exclusive<F> as std::ops::FnMut<Args>>::call_mut",
+        "std::ops::function::impls::<impl std::ops::FnMut<A> for &F>::call_mut",
+        "std::ops::function::impls::<impl std::ops::FnMut<A> for &mut F>::call_mut"
       ],
       "fsa": [
         "generic_traitobj::find::{closure#0}"

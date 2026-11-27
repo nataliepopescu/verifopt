@@ -6,6 +6,7 @@
       "span": "library/alloc/src/boxed/iter.rs:21:9: 21:24",
       "is_maybe_example": true,
       "cha": [
+        "<&mut I as std::iter::Iterator>::next",
         "<addr2line::line::LineLocationRangeIter<'ctx> as std::iter::Iterator>::next",
         "<addr2line::unit::LocationRangeIter<'ctx, R> as std::iter::Iterator>::next",
         "<alloc::collections::btree::append::MergeIter<K, V, I> as std::iter::Iterator>::next",

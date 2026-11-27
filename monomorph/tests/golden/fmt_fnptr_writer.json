@@ -6,6 +6,7 @@
       "span": "library/core/src/fmt/mod.rs:2123:13: 2123:34",
       "is_maybe_example": true,
       "cha": [
+        "<&mut W as std::fmt::Write>::write_str",
         "<core::fmt::builders::PadAdapter<'_, '_> as std::fmt::Write>::write_str",
         "<core::net::display_buffer::DisplayBuffer<SIZE> as std::fmt::Write>::write_str",
         "<fmt_fnptr_writer::Counter as std::fmt::Write>::write_str",

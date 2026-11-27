@@ -21,6 +21,11 @@ pub struct TraitStore {
     pub trait_fns: HashMap<DefId, Vec<DefId>>,
     // HashMap<Trait, Vec<AssocFnImpl>>
     pub default_impls: HashMap<DefId, Vec<DefId>>,
+    // Impls whose Self type isn't an ADT (`impl<T> Any for T`, `impl<W:
+    // Write> Write for &mut W`, slices, tuples, ...): no struct to key them
+    // by, so they're recorded in trait_structs / struct_assoc_fns under the
+    // impl's own DefId - this set tells those keys apart from ADTs.
+    pub impl_keys: std::collections::HashSet<DefId>,
 }
 
 impl TraitStore {
@@ -32,6 +37,7 @@ impl TraitStore {
             struct_assoc_fns: HashMap::default(),
             trait_fns: HashMap::default(),
             default_impls: HashMap::default(),
+            impl_keys: Default::default(),
         }
     }
 }
@@ -212,14 +218,31 @@ impl TraitCollectPass {
             // which case we skip just that part, not the trait-level
             // registration above (already done, and independent of this).
             let result = std::panic::catch_unwind(|| self.get_struct_defid(&trait_impl));
-            if result.is_err() {
-                continue;
-            }
             let struct_defid;
-            if let Some(struct_defid_inner) = result.unwrap() {
+            if let Ok(Some(struct_defid_inner)) = result {
                 struct_defid = struct_defid_inner;
+            } else if std::env::var_os("VERIFOPT_CHA_ADT_ONLY").is_some() {
+                // The analysis before Nov 27: such impls were left out of CHA
+                // (kept for comparisons).
+                continue;
             } else {
-                //debug!("got a None struct_defid option (FIXME)");
+                // Self isn't an ADT: keyed by the impl itself (impl_keys).
+                // Its trait-to-implementor entry and methods are recorded
+                // below like an ADT's, so CHA - and CHAmax, built from CHA -
+                // lists them; struct_traits stays per ADT.
+                tstore.impl_keys.insert(impl_def.0);
+                for (assoc_fn_impl_defid, assoc_fn_decl_defid) in &assoc_fn_defids {
+                    tstore
+                        .struct_assoc_fns
+                        .entry((impl_def.0, *assoc_fn_decl_defid))
+                        .or_default()
+                        .push(*assoc_fn_impl_defid);
+                }
+                tstore
+                    .trait_structs
+                    .entry(trait_defid)
+                    .or_default()
+                    .push((impl_def.0, trait_impl.value.args().clone()));
                 continue;
             }
             //debug!("STRUCT: {:?}", struct_defid);

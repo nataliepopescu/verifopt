@@ -22,7 +22,9 @@
       "is_maybe_example": true,
       "cha": [
         "<std::boxed::Box<F, A> as std::ops::FnMut<Args>>::call_mut",
-        "<std::sync::Exclusive<F> as std::ops::FnMut<Args>>::call_mut"
+        "<std::sync::Exclusive<F> as std::ops::FnMut<Args>>::call_mut",
+        "std::ops::function::impls::<impl std::ops::FnMut<A> for &F>::call_mut",
+        "std::ops::function::impls::<impl std::ops::FnMut<A> for &mut F>::call_mut"
       ],
       "fsa": [
         "closure_captures::Sink",

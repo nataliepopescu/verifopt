@@ -4758,7 +4758,15 @@ impl<'a> InterpPass<'a> {
                             .clone()
                             .into_iter()
                             .filter_map(|x| {
-                                if x == *assoc_fn_defid {
+                                if x == *assoc_fn_defid && self.tstore.impl_keys.contains(defid) {
+                                    // Inherited default method of an impl
+                                    // whose Self isn't an ADT: no Self type
+                                    // to instantiate it with here - the
+                                    // method itself, without args (its
+                                    // compiled instances are counted by
+                                    // CHAmax).
+                                    Some((x, None))
+                                } else if x == *assoc_fn_defid {
                                     // Inherited default method - x is the trait's own
                                     // decl defid, generic over Self.
                                     let self_ty = match genargs {
@@ -4975,7 +4983,13 @@ impl<'a> InterpPass<'a> {
             return false;
         }
 
-        for (call_arg, impl_arg) in call_site_genargs.0.iter().zip(impl_genargs.0.iter()) {
+        for (i, (call_arg, impl_arg)) in call_site_genargs.0.iter().zip(impl_genargs.0.iter()).enumerate() {
+            // The first arg is always Self (the call site's `dyn Trait`,
+            // the impl's own type - an ADT, or for impls keyed by
+            // themselves (impl_keys) a parameter, reference, slice ...).
+            if i == 0 {
+                continue;
+            }
             let is_self_position = matches!(
                 impl_arg,
                 GenericArgKind::Type(ty) if matches!(

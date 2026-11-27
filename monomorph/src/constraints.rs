@@ -824,6 +824,27 @@ pub enum RunningConstraint {
     Param(usize, Vec<ProjStep>),
 }
 
+impl RunningConstraint {
+    /// The variant's name, for diagnostics (formatting the value itself can
+    /// print whole types).
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            RunningConstraint::Scalar(_) => "Scalar",
+            RunningConstraint::Float => "Float",
+            RunningConstraint::Adt(..) => "Adt",
+            RunningConstraint::Ptr(_) => "Ptr",
+            RunningConstraint::Closure(..) => "Closure",
+            RunningConstraint::FnDef(..) => "FnDef",
+            RunningConstraint::FnPtr(_) => "FnPtr",
+            RunningConstraint::Dynamic(_) => "Dynamic",
+            RunningConstraint::List(_) => "List",
+            RunningConstraint::Tuple(_) => "Tuple",
+            RunningConstraint::Idk(_) => "Idk",
+            RunningConstraint::Param(..) => "Param",
+        }
+    }
+}
+
 /// One step of a projection path recorded onto a `Param` placeholder while
 /// building a parametric summary.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1149,8 +1170,7 @@ pub fn adt_histogram(
                 }
             }
             Some(other) => {
-                let k = format!("{:?}", other).split('(').next().unwrap_or("?").to_string();
-                *h.entry(format!("<{k}>")).or_default() += 1;
+                *h.entry(format!("<{}>", other.kind_name())).or_default() += 1;
             }
             None => {}
         }
@@ -2032,7 +2052,29 @@ impl Context {
 #[derive(Clone, Default)]
 pub struct TrackedMap {
     map: ImHashMap<MapKey, Box<MapValue>>,
-    dirty: Option<ImHashSet<MapKey>>,
+    dirty: Option<Dirty>,
+}
+
+/// The keys a tracked map mutated: `all` since the outermost simulation
+/// began, `local` since the innermost one (`level`) began. Two maps at the
+/// same level both descend from the context that level started from, so an
+/// entry neither wrote since then is the same in both - merging them needs
+/// to visit only their `local` keys.
+#[derive(Clone)]
+struct Dirty {
+    level: u64,
+    all: ImHashSet<MapKey>,
+    local: ImHashSet<MapKey>,
+}
+
+/// A fresh simulation level id (TrackedMap::track_writes).
+pub fn new_tracking_level() -> u64 {
+    thread_local!(static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) });
+    NEXT.with(|n| {
+        let l = n.get();
+        n.set(l + 1);
+        l
+    })
 }
 
 impl std::fmt::Debug for TrackedMap {
@@ -2122,7 +2164,8 @@ pub fn loop_writes_end() -> HashSet<MapKey> {
 impl TrackedMap {
     fn mark(&mut self, key: &MapKey) {
         if let Some(dirty) = &mut self.dirty {
-            dirty.insert(key.clone());
+            dirty.all.insert(key.clone());
+            dirty.local.insert(key.clone());
         }
         if matches!(key, MapKey::ScopeId(_) | MapKey::Static(_)) {
             LOOP_WRITES.with(|w| {
@@ -2177,12 +2220,22 @@ impl TrackedMap {
                 && self.map.iter().all(|(k, v)| other.map.get(k).is_some_and(|o| o == v)))
     }
 
-    /// Starts recording mutated keys - keeping any keys already recorded, so
-    /// a context cloned inside an outer simulation stays a superset of what
-    /// changed since the outermost one began.
-    pub fn track_writes(&mut self) {
-        if self.dirty.is_none() {
-            self.dirty = Some(ImHashSet::new());
+    /// Starts recording mutated keys for a simulation at `level` (one id per
+    /// dispatch, shared by its candidates' contexts) - keeping the keys
+    /// already recorded in `all`, so a context cloned inside an outer
+    /// simulation stays a superset of what changed since the outermost one
+    /// began; `local` starts empty.
+    pub fn track_writes(&mut self, level: u64) {
+        let all = self.dirty.as_ref().map(|d| d.all.clone()).unwrap_or_default();
+        self.dirty = Some(Dirty { level, all, local: ImHashSet::new() });
+    }
+
+    /// Ends a nested simulation level: back to `origin`'s level, whose
+    /// `local` record gains this level's writes.
+    pub fn end_level(&mut self, origin: &TrackedMap) {
+        if let (Some(d), Some(o)) = (&mut self.dirty, &origin.dirty) {
+            d.level = o.level;
+            d.local = o.local.clone().union(std::mem::take(&mut d.local));
         }
     }
 
@@ -2192,7 +2245,18 @@ impl TrackedMap {
 
     /// The keys mutated since tracking began; None when not tracking.
     pub fn dirty(&self) -> Option<&ImHashSet<MapKey>> {
-        self.dirty.as_ref()
+        self.dirty.as_ref().map(|d| &d.all)
+    }
+
+    /// The keys that can differ between `self` and `other` when both record
+    /// writes: their `local` keys at a shared level, else everything either
+    /// recorded. None when either doesn't record (every key can differ).
+    pub fn written_since_common(&self, other: &TrackedMap) -> Option<ImHashSet<MapKey>> {
+        match (&self.dirty, &other.dirty) {
+            (Some(a), Some(b)) if a.level == b.level => Some(a.local.clone().union(b.local.clone())),
+            (Some(a), Some(b)) => Some(a.all.clone().union(b.all.clone())),
+            _ => None,
+        }
     }
 }
 
@@ -2744,7 +2808,39 @@ impl ConstraintStore {
 /// Diagnostics: the `top` node kinds making up `cs` by (tree) node count,
 /// e.g. "Adt(std::vec::Vec)=812345 Closure(..)=...", plus the maximum depth.
 pub fn size_histogram(cs: &Constraints, top: usize) -> String {
+    // Per depth: tree nodes, distinct node values (by hash), value sets, the
+    // largest set, and pairs of disjuncts in one set with the same ADT /
+    // closure def (they differ in more than one field, or push would have
+    // merged them).
+    #[derive(Default)]
+    struct Level {
+        nodes: usize,
+        distinct: HashSet<u64>,
+        sets: usize,
+        max_set: usize,
+        same_shape_pairs: usize,
+    }
+    thread_local!(static LEVELS: RefCell<Vec<Level>> = const { RefCell::new(Vec::new()) });
     fn walk_cs(cs: &Constraints, depth: usize, counts: &mut HashMap<String, usize>, max_depth: &mut usize) {
+        LEVELS.with(|l| {
+            let mut l = l.borrow_mut();
+            while l.len() <= depth {
+                l.push(Level::default());
+            }
+            let lv = &mut l[depth];
+            lv.sets += 1;
+            lv.max_set = lv.max_set.max(cs.inner.len());
+            let mut defs: HashMap<String, usize> = HashMap::new();
+            for c in cs.inner.iter() {
+                let key = match &c.cfc {
+                    Some(RunningConstraint::Adt(d, ..)) => d.0.name(),
+                    Some(RunningConstraint::Closure(d, ..)) => d.0.name(),
+                    _ => continue,
+                };
+                *defs.entry(key).or_default() += 1;
+            }
+            lv.same_shape_pairs += defs.values().map(|n| n * (n - 1) / 2).sum::<usize>();
+        });
         for c in cs.inner.iter() {
             walk_c(c, depth, counts, max_depth);
         }
@@ -2760,10 +2856,20 @@ pub fn size_histogram(cs: &Constraints, top: usize) -> String {
                 }
             }
         }
+        LEVELS.with(|l| {
+            let mut l = l.borrow_mut();
+            while l.len() <= depth {
+                l.push(Level::default());
+            }
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            c.hash(&mut h);
+            l[depth].nodes += 1;
+            l[depth].distinct.insert(h.finish());
+        });
         let label = match &c.cfc {
             Some(RunningConstraint::Adt(d, ..)) => format!("Adt({})", d.0.name()),
             Some(RunningConstraint::Closure(d, ..)) => format!("Closure({})", d.0.name()),
-            Some(other) => format!("{:?}", other).split(['(', ' ', '{']).next().unwrap_or("?").to_string(),
+            Some(other) => other.kind_name().to_string(),
             None => "None".to_string(),
         };
         *counts.entry(label).or_default() += 1;
@@ -2791,7 +2897,23 @@ pub fn size_histogram(cs: &Constraints, top: usize) -> String {
     let mut v: Vec<(String, usize)> = counts.into_iter().collect();
     v.sort_by(|a, b| b.1.cmp(&a.1));
     let parts: Vec<String> = v.iter().take(top).map(|(k, n)| format!("{k}={n}")).collect();
-    format!("max depth {max_depth}; {}", parts.join(" "))
+    let levels: Vec<String> = LEVELS.with(|l| {
+        std::mem::take(&mut *l.borrow_mut())
+            .iter()
+            .enumerate()
+            .map(|(d, lv)| {
+                format!(
+                    "d{d}:nodes={},distinct={},sets={},max_set={},same_shape_pairs={}",
+                    lv.nodes,
+                    lv.distinct.len(),
+                    lv.sets,
+                    lv.max_set,
+                    lv.same_shape_pairs
+                )
+            })
+            .collect()
+    });
+    format!("max depth {max_depth}; {}\n[verifopt progress] per depth: {}", parts.join(" "), levels.join(" "))
 }
 
 /// Diagnostics: total (tree) node count of a memo key's argument values.
@@ -3201,7 +3323,7 @@ pub fn shape(cs: &Constraints, depth: usize) -> String {
             Some(RunningConstraint::Closure(cd, ..)) => format!("closure({})", cd.0.name().rsplit("::").next().unwrap_or("")),
             Some(RunningConstraint::FnPtr(_)) => "fnptr".into(),
             Some(RunningConstraint::FnDef(fd, _)) => format!("fndef({})", fd.0.name()),
-            Some(other) => format!("{other:?}").split('(').next().unwrap_or("").to_string(),
+            Some(other) => other.kind_name().to_string(),
             None => "-".into(),
         }
     };

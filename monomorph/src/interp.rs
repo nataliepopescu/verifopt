@@ -5630,6 +5630,9 @@ impl<'a> InterpPass<'a> {
         // it replaces ctxt below, so the record spans one outermost
         // simulation instead of growing for the rest of the run.
         let origin_tracks_writes = ctxt.cstore.cmap.dirty().is_some();
+        // This dispatch's simulation level: its candidates' contexts record
+        // their writes from here, so merging them visits only those.
+        let tracking_level = crate::constraints::new_tracking_level();
         // Diagnostics: this simulation's level (sim_levels), popped on exit.
         struct LevelGuard<'a>(&'a RefCell<Vec<(String, usize, usize, usize, usize)>>);
         impl Drop for LevelGuard<'_> {
@@ -5952,7 +5955,7 @@ impl<'a> InterpPass<'a> {
                             // Record which scopes this candidate writes, so
                             // merging it back visits only those (see
                             // merge_cstores_timed).
-                            ctxt_clone.cstore.cmap.track_writes();
+                            ctxt_clone.cstore.cmap.track_writes(tracking_level);
                             let mut call_stack_clone = call_stack.clone();
 
                             let body = self.get_body(&callee_scope);
@@ -6118,7 +6121,9 @@ impl<'a> InterpPass<'a> {
         let _timing_guard = self.timing_span(TimingCat::TermSimulateMergeResults, cur_scope);
         match acc {
             Some(mut acc) => {
-                if !origin_tracks_writes {
+                if origin_tracks_writes {
+                    acc.cstore.cmap.end_level(&ctxt.cstore.cmap);
+                } else {
                     acc.cstore.cmap.stop_tracking();
                 }
                 *ctxt = acc
@@ -6391,10 +6396,10 @@ impl<'a> InterpPass<'a> {
             // sides, not just `store`'s: `merged` may hold an earlier
             // candidate's strong update that must be joined with the
             // original value `store` still has.
-            let written: Option<Vec<MapKey>> = match (merged.cmap.dirty(), store.cmap.dirty()) {
-                (Some(a), Some(b)) => Some(a.clone().union(b.clone()).into_iter().collect()),
-                _ => None,
-            };
+            // Both at the same simulation level: only that level's writes
+            // (TrackedMap::written_since_common).
+            let written: Option<Vec<MapKey>> =
+                merged.cmap.written_since_common(&store.cmap).map(|w| w.into_iter().collect());
             let entries: Box<dyn Iterator<Item = (MapKey, &Box<MapValue>)>> = match &written {
                 Some(keys) => Box::new(
                     keys.iter().filter_map(|k| store.cmap.get(k).map(|v| (k.clone(), v))),

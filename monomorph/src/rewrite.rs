@@ -730,6 +730,11 @@ impl Callbacks for FsaCallbacks {
                 let mut exact = 0usize;
                 let mut exact_multi = 0usize;
                 let max_candidates = crate::chamax::max_candidates();
+                // Exact lists are recorded up to this many instances whatever
+                // this build's K, so one store serves every K: a rewrite-only
+                // build at a larger K (from a K=1 analysis's store) still finds
+                // them, and the compiler skips a list longer than its own K.
+                let exact_list_max = max_candidates.max(crate::knob!("VERIFOPT_EXACT_LIST_MAX", 8));
                 for (key, c) in chamax.iter().filter(|_| !baseline_mode) {
                     // VTmax (CHAmax without vtable data, or under
                     // VERIFOPT_EXACT_FROM=chamax).
@@ -778,7 +783,7 @@ impl Callbacks for FsaCallbacks {
                     if total >= 2 {
                         if std::env::var_os("VERIFOPT_NO_EXACT_MULTI").is_none()
                             && !store.tags.contains_key(site_key)
-                            && total <= max_candidates
+                            && total <= exact_list_max
                             && instances.iter().all(|(_, args)| args.is_some())
                         {
                             store.targets.insert(site_key.clone(), instances.to_vec());
@@ -805,7 +810,7 @@ impl Callbacks for FsaCallbacks {
                         continue;
                     };
                     let n = instances.len();
-                    if n == 0 || n > max_candidates || store.tags.contains_key(site_key) {
+                    if n == 0 || n > exact_list_max || store.tags.contains_key(site_key) {
                         continue;
                     }
                     if store.exact.contains(site_key) && store.targets.get(site_key).is_some_and(|t| t.len() <= n) {
@@ -816,8 +821,8 @@ impl Callbacks for FsaCallbacks {
                     if n == 1 { rta_single += 1 } else { rta_multi += 1 }
                 }
                 if rta_single + rta_multi > 0 {
-                    warn!("[verifopt][store] RTA: {rta_single} sites exact single, {rta_multi} with 2..={max_candidates} exact instances");
-                    eprintln!("verifopt: RTA: {rta_single} sites exact single, {rta_multi} with 2..={max_candidates} exact instances (beyond the bound's)");
+                    warn!("[verifopt][store] RTA: {rta_single} sites exact single, {rta_multi} with 2..={exact_list_max} exact instances");
+                    eprintln!("verifopt: RTA: {rta_single} sites exact single, {rta_multi} with 2..={exact_list_max} exact instances (beyond the bound's)");
                 }
                 exact += rta_single;
                 exact_multi += rta_multi;
@@ -836,7 +841,7 @@ impl Callbacks for FsaCallbacks {
                 }
                 warn!(
                     "[verifopt][store] {exact} sites recorded as exact single targets, {exact_multi} \
-                     with 2..={max_candidates} exact instances ({:?})",
+                     with 2..={exact_list_max} exact instances ({:?})",
                     crate::chamax::exact_from()
                 );
             }

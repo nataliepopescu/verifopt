@@ -120,7 +120,9 @@ pub fn max_candidates() -> usize {
 /// Up to how many instances a site's ChaMax lists individually: enough for a
 /// Pointers rewrite over them (K), and at least 4.
 fn max_listed_instances() -> usize {
-    max_candidates().max(4)
+    // At least as long as the exact lists the store records whatever K
+    // (rewrite.rs, VERIFOPT_EXACT_LIST_MAX).
+    max_candidates().max(crate::knob!("VERIFOPT_EXACT_LIST_MAX", 8))
 }
 
 /// Every crate in this program: stable crate id -> (name, loaded from sysroot?).

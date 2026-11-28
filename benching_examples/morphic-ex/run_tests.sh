@@ -29,7 +29,7 @@ run() { # name bin stdin-file expected-file
   local r ok=1 rc s e this
   for r in $(seq "$RUNS"); do
     s=$(date +%s%N)
-    ${CORE:+taskset -c "$CORE"} timeout 3600 "$BIN/$bin" < "$in" > "$TMP/out" 2> "$TMP/err"; rc=$?
+    ${CORE:+taskset -c "$CORE"} timeout 3600 ${RUN_PREFIX:-} "$BIN/$bin" < "$in" > "$TMP/out" 2> "$TMP/err"; rc=$?
     e=$(date +%s%N)
     this=1; { [ $rc = 0 ] && cmp -s "$TMP/out" "$exp"; } || { this=0; ok=0; }
     [ -n "${TIMES_CSV:-}" ] && echo "$name,$(its "$name"),$r,$(awk -v d=$((e - s)) 'BEGIN { printf "%.4f", d / 1e9 }'),$this" >> "$TIMES_CSV"

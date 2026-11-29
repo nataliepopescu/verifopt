@@ -47,13 +47,16 @@ def add(order, label, counts, roots, final, ports):
 # Reference rows from rung 3's stats: CHA and CHAmax.
 cha, chamax, n = collections.Counter(), collections.Counter(), 0
 for p in PORTS:
-    bl = blocks(f"{M}/verifopt_results_at_default_{p}_rung3_target/stats")
+    # CHA / CHAmax reference rows: the Nov 27 rung-3 rebuild (fixed CHA).
+    bl = blocks(f"{M}/verifopt_results_mf_{p}_rung31_target/stats")
     if bl is None:
         continue
     n += 1
     for b in bl:
-        cha[len(fns(b, "CHA"))] += 1
         m = re.search(r"^CHAmax \((n/a|\d+)[^)]*\): (.*)$", b, re.M)
+        # n/a where CHAmax is (builtin impls / closure dispatch: CHA lists
+        # only the explicit impls, not the closures).
+        cha["na" if m.group(1) == "n/a" else len(fns(b, "CHA"))] += 1
         chamax["na" if m.group(1) == "n/a" else len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(2)))] += 1
 add(0, "CHA (every impl)", cha, "both", cha, n)
 add(1, "CHAmax (impls with a compiled instance)", chamax, "both", chamax, n)

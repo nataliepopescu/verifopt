@@ -110,7 +110,10 @@ if len(sys.argv) > 4:
                              n_dist=dist(counts), f_dist=dist(final)))
     ref = blocks("rung3_k1")
     if ref:
-        c = collections.Counter(len(fns(b, "CHA")) for b in ref)
+        # n/a where CHAmax is n/a: a trait with builtin impls (Fn*, Future, ...)
+        # or closure dispatch, where CHA lists only the explicit impls - not
+        # the closures - so its count would understate the candidates.
+        c = collections.Counter("na" if re.search(r"^CHAmax \(n/a", b, re.M) else len(fns(b, "CHA")) for b in ref)
         add(0, "CHA (every impl)", c)
         c = collections.Counter()
         for b in ref:

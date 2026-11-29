@@ -5707,12 +5707,29 @@ impl<'a> InterpPass<'a> {
                     let _timing_guard =
                         self.timing_span(TimingCat::TermSimulateCallPrep, cur_scope);
                     let genargs = if *assoc_fn_impl == *assoc_fn_defid {
-                        let self_ty = adt_genargs
+                        let self_ty = match adt_genargs
                             .as_ref()
                             .and_then(|g| g.0.first())
                             .and_then(|k| k.ty())
                             .copied()
-                            .expect("get_impls_from_defids should set Self for a default method");
+                        {
+                            Some(t) => t,
+                            None => {
+                                // Inherited default method of an impl whose
+                                // Self isn't an ADT (get_impls_from_defids,
+                                // impl_keys): no Self type to instantiate it
+                                // with - answered from its signature, like
+                                // other candidates without fitting args.
+                                let fndef = FnDef(*assoc_fn_impl);
+                                debug!(
+                                    "skipping {:?}: default method without a Self type, falling back to poly sig",
+                                    assoc_fn_impl
+                                );
+                                crate::assumptions::record_call(crate::assumptions::Reason::ArgsMismatch, &fndef);
+                                results.push(self.retty_fallback_from_poly(fndef.fn_sig()).unwrap());
+                                return Ok(());
+                            }
+                        };
                         // Self isn't necessarily at index 0 - the trait/method
                         // may have leading lifetime params ahead of it, which
                         // must be preserved unchanged (rustc's own type

@@ -25,6 +25,12 @@ import re
 import sys
 
 res, out = sys.argv[1:3]
+# BUILD_ROOT + CONFIG (bench_matrix.sh's layout) for twovariant / visitor /
+# ripgrep: store BUILD_ROOT/<app>/<CONFIG>/oracle/store, site tables in
+# .../oracle/instr/results, skip lines in results/<app>/build_<CONFIG>_oracle_k<K>_canon.log.
+build_root, config = os.environ.get("BUILD_ROOT"), os.environ.get("CONFIG", "default")
+APPS = {"twovariant": "twovariant-ex", "visitor": "visitor-use", "ripgrep": "ripgrep"}
+BENCH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser("~")
 PROGRAMS = [
     ("twovariant", f"{HOME}/hack/verifopt/benching_examples/twovariant-ex", "twovariant", None),
@@ -54,7 +60,7 @@ def site_tables(instr_dir, bin_crate):
     return info, copies
 
 
-def count(store_dir, info, copies):
+def count(store_dir, info, copies, log_of=None):
     ran = {}
     for line in open(f"{store_dir}/oracle_sites.tsv").read().splitlines()[1:]:
         f = line.split("\t")
@@ -62,7 +68,7 @@ def count(store_dir, info, copies):
     rows = []
     for k in (1, 4):
         skips = collections.defaultdict(collections.Counter)  # (crate, caller, bb) -> reasons
-        log = f"{store_dir}.k{k}/build.log"
+        log = log_of(k) if log_of else f"{store_dir}.k{k}/build.log"
         for line in open(log, errors="replace") if os.path.exists(log) else []:
             m = SKIP.search(line)
             if m:
@@ -105,11 +111,16 @@ def count(store_dir, info, copies):
 FIELDS = ["program", "k", "sites", "didnt_run", "unnameable", "excluded", "rewritten", "partly"] + REASONS
 table = []
 for name, d, sub, _ in PROGRAMS:
-    store = f"{res}/{sub}/store"
+    if build_root:
+        o = f"{build_root}/{APPS[name]}/{config}/oracle"
+        store, instr = f"{o}/store", f"{o}/instr/results"
+        log_of = lambda k, a=APPS[name]: f"{BENCH}/results/{a}/build_{config}_oracle_k{k}_canon.log"
+    else:
+        store, instr, log_of = f"{res}/{sub}/store", f"{d}/verifopt_results_or_instr_target", None
     if not os.path.exists(f"{store}/oracle_sites.tsv"):
         continue
-    info, copies = site_tables(f"{d}/verifopt_results_or_instr_target", None)
-    for k, c in count(store, info, copies):
+    info, copies = site_tables(instr, None)
+    for k, c in count(store, info, copies, log_of):
         table.append(dict(program=name, k=k, **{f: c[f] for f in FIELDS[2:]}))
 tot = {1: collections.Counter(), 4: collections.Counter()}
 for p in PORTS:

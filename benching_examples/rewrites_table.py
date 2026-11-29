@@ -11,6 +11,20 @@
 import csv, os, re, sys, collections
 ex, check_txt, out = sys.argv[1:4]
 prefix = os.environ.get("RW_PREFIX", "verifopt_results_bm_default_")
+# RW_ROWDIR: a row's results dir as a pattern with {row} (bench_matrix.sh's
+# BUILD_ROOT layout, e.g. BUILD_ROOT/<app>/<config>/{row}/results), instead of
+# EXAMPLE_DIR/<RW_PREFIX><row>_target.
+rowdir_pat = os.environ.get("RW_ROWDIR")
+def rowdir(row):
+    return rowdir_pat.format(row=row) if rowdir_pat else f"{ex}/{prefix}{row}_target"
+def stats_of(row):
+    """A row's stats; a rewrite-only K > 1 row (K_FROM=1) has none: its K = 1
+    row's (same analysis and roots - the sets don't depend on K)."""
+    try:
+        return open(f"{rowdir(row)}/stats").read()
+    except FileNotFoundError:
+        k1 = re.sub(r"_k\d+", "_k1", row).replace("_canon", "")
+        return open(f"{rowdir(k1)}/stats").read()
 texts = {}
 if os.environ.get("RW_TEXT"):
     for line in open(os.environ["RW_TEXT"]):
@@ -20,6 +34,7 @@ if os.environ.get("RW_TEXT"):
 # 23), labelled as the dashboard's other tabs do; vofb rows (the fallback
 # named explicitly, before Nov 23) are the same analysis.
 rungs = [("rung3", "Rung 3 (CHAmax everywhere)"), ("verifopt", "verifopt, RTA fallback"),
+         ("vocha", "verifopt, CHA fallback"),
          ("voco", "verifopt, compiled instances only"),
          ("rta", "RTA as published"), ("rtax", "RTA, verifopt's additions"),
          ("ander", "rupta Andersen"), ("cs1", "rupta call-site sensitive, k=1")]
@@ -27,6 +42,10 @@ checks = {}
 for line in (open(check_txt) if check_txt != "-" else []):
     m = re.match(os.environ.get("RW_CONFIG", "default") + r" (\S+) checksums\+exit (ok|BAD)", line)
     if m: checks[m.group(1)] = m.group(2)
+    # rg_matrix.sh's check: the full workload output and rg_cmp.sh (whose
+    # unsorted "rg fn core" may differ between plain runs too)
+    m = re.match(os.environ.get("RW_CONFIG", "default") + r" (\S+) \| 34 workloads (= plain|DIFFER).*rg_cmp.sh: \d+ commands, (\d+) differ", line)
+    if m: checks[m.group(1)] = "ok" if m.group(2) == "= plain" and int(m.group(3)) <= 1 else "BAD"
 # roots: "own" (each analysis's published entry) or "shared" (VERIFOPT_ROOTS=
 # shared, row suffix _roots); "both" where the setting changes nothing: rung 3
 # (no analysis) and extended RTA (always the shared roots).
@@ -38,9 +57,9 @@ for order, (key, label) in enumerate(rungs):
         if shared and key in roots_fixed:
             continue
         row = f"{key}_k{k}" + ("_roots" if shared else "") + ("_canon" if canon else "")
-        d = f"{ex}/{prefix}{row}_target"
+        d = rowdir(row)
         try:
-            stats = open(f"{d}/stats").read()
+            stats = stats_of(row)
             kinds = collections.Counter(l.strip() for l in open(f"{d}/verifopt_edit_kind_stats.txt"))
         except FileNotFoundError:
             continue
@@ -83,7 +102,7 @@ if len(sys.argv) > 4:
         return str(n) if n <= 4 else "5-8" if n <= 8 else "9-16" if n <= 16 else "17+"
     def blocks(row):
         try:
-            return open(f"{ex}/{prefix}{row}_target/stats").read().split("\nCaller: ")[1:]
+            return stats_of(row).split("\nCaller: ")[1:]
         except FileNotFoundError:
             return None
     fns = lambda block, tag: set(re.findall(r"(?:\[|, )\(DefId \{ id: (\d+)", re.search(rf"^{tag} \(\d+\): (.*)$", block, re.M).group(1)))
@@ -131,7 +150,7 @@ if len(sys.argv) > 4:
                 continue
             c = collections.Counter()
             f = collections.Counter()
-            falls_back = key in ("verifopt", "voco")
+            falls_back = key in ("verifopt", "vocha", "voco")
             for b in bl:
                 own = fns(b, "FSA")
                 unreached = bool(re.search(r"^Source: not reached", b, re.M))

@@ -30,6 +30,14 @@ dumps = sys.argv[4:]
 # the dyn call) - for sites a build can't take (ripgrep's error-path sites:
 # --canonical then leaves `std::error::Error` default methods unemitted).
 exclude = {int(x, 16) for x in os.environ.get("ORACLE_EXCLUDE", "").split(",") if x}
+# ORACLE_EXCLUDE_FILE: the same by caller and method ("<caller>\t<method>" per
+# line, as oracle_sites.tsv prints them) - stable across build configs, whose
+# crate ids (and so site ids) may differ.
+exclude_by_name = set()
+if os.environ.get("ORACLE_EXCLUDE_FILE"):
+    for line in open(os.environ["ORACLE_EXCLUDE_FILE"]):
+        if line.strip():
+            exclude_by_name.add(tuple(line.rstrip("\n").split("\t")[:2]))
 
 
 def fp_bytes(a, b):
@@ -135,7 +143,7 @@ for site, obs in sorted(per_site.items()):
     if info is None:
         stats["site not in the site tables"] += 1
         why = "unknown site"
-    elif site in exclude:
+    elif site in exclude or (info[3], info[1]) in exclude_by_name:
         stats["excluded (ORACLE_EXCLUDE)"] += 1
         why = "excluded"
     elif unresolved:

@@ -22,6 +22,13 @@ import os
 import sys
 
 ds, res = sys.argv[1:3]
+# BUILD_ROOT + CONFIG (bench_matrix.sh's layout): twovariant / visitor /
+# ripgrep's oracle store in BUILD_ROOT/<app>/<CONFIG>/oracle/store, the oracle
+# builds' edit kinds in BUILD_ROOT/<app>/<CONFIG>/oracle_k<K>_canon/results;
+# without them, ORACLE_RESULTS_DIR/<program>/store and store.k<K> (Morphic
+# always).
+build_root, config = os.environ.get("BUILD_ROOT"), os.environ.get("CONFIG", "default")
+APPS = {"twovariant": "twovariant-ex", "visitor": "visitor-use", "ripgrep": "ripgrep"}
 LABEL = "performance oracle"
 BUCKETS = ["0", "1", "2", "3", "4", "5-8", "9-16", "17+"]
 
@@ -61,9 +68,9 @@ def sites_report(store_dir):
     return out
 
 
-def edits(store_dir, k):
+def edits(store_dir, k, results=None):
     kinds = collections.Counter()
-    path = f"{store_dir}.k{k}/verifopt_edit_kind_stats.txt"
+    path = f"{results or store_dir + '.k' + str(k)}/verifopt_edit_kind_stats.txt"
     for line in open(path) if os.path.exists(path) else []:
         line = line.strip()
         kind = ("single exact" if line == "single exact" else "single" if line == "single"
@@ -101,7 +108,8 @@ def strip(rows, col):
 
 # twovariant, visitor, ripgrep
 for prefix, name in (("tv", "twovariant"), ("vi", "visitor"), ("rg", "ripgrep")):
-    store = f"{res}/{name}/store"
+    store = f"{build_root}/{APPS[name]}/{config}/oracle/store" if build_root else f"{res}/{name}/store"
+    kres = (lambda k: f"{build_root}/{APPS[name]}/{config}/oracle_k{k}_canon/results") if build_root else (lambda k: None)
     if not os.path.exists(f"{store}/oracle_sites.tsv"):
         continue
     ran = sites_report(store)
@@ -113,7 +121,7 @@ for prefix, name in (("tv", "twovariant"), ("vi", "visitor"), ("rg", "ripgrep"))
     rw = strip(read(f"{ds}/{prefix}_rewrites.csv"), "rung")
     order = max(int(r["order"]) for r in rw) + 1
     for k in (1, 4):
-        e = edits(store, k)
+        e = edits(store, k, kres(k))
         rw.append(dict(order=order, rung=LABEL, k=k, canonical="yes", roots="both", sites=total,
                        sites_narrower="", sites_same="", sites_wider="", sites_unreached=max(total - len(ran), 0),
                        single_exact=e["single exact"], single=e["single"], pointers_exact=e["pointers exact"],

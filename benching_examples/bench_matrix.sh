@@ -39,10 +39,20 @@
 # INVOCATIONS (timing runs per build and workload, default 40),
 # ITERS (dispatches per timed pass, default 100000000), SEED (default 7),
 # CORE (taskset core, default 3), CHECK_ITERS (default 1000003).
+# BUILD_ROOT: put every build in BUILD_ROOT/<APP>/<config>/<row>/{target,results}
+# (APP defaults to EXAMPLE_DIR's last component) instead of
+# EXAMPLE_DIR/bm_<config>_<row>_target and EXAMPLE_DIR/verifopt_results_bm_...
+# HOOK_FROM: the analysis row whose store the hook rows use (default verifopt;
+# e.g. vocha where core-verifopt isn't built).
+# Oracle rows (oracle_kK[_canon]): rewrite-only from the performance oracle's
+# store, ORACLE_STORE (default BUILD_ROOT/<APP>/<config>/oracle/store, written
+# by oracle/oracle_matrix.sh), with the rewrite's debug log on (skip reasons,
+# for oracle/unrewritable.py).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 MODE=${1:?usage: bench_matrix.sh build|check|time [EXAMPLE_DIR BIN]}
-EX=$HERE/${2:-twovariant-ex}
+EX=${2:-twovariant-ex}; case $EX in /*) ;; *) EX=$HERE/$EX ;; esac
+APP=${APP:-$(basename "$EX")}
 BIN=${3:-bench_twovariant}
 KS=${KS:-1 4}
 CONFIGS=${CONFIGS:-default lto lto_vfe lto_elim lto_vfe_elim}
@@ -64,8 +74,9 @@ LLVM_BIN=$TC/lib/rustlib/x86_64-unknown-linux-gnu/bin
 # rows of a config: plain, then verifopt / rung3 / hook per K (verifopt before
 # hook: the hook row builds against a copy of verifopt's store)
 rows() { [ -n "${ROWS:-}" ] && { echo $ROWS; return; }; echo plain; for k in $KS; do echo "verifopt_k$k rung3_k$k hook_k$k"; done; }
-tdir() { echo "$EX/bm_${1}_${2}_target"; }          # config row
-sdir() { echo "$EX/verifopt_results_bm_${1}_${2}_target"; }
+tdir() { if [ -n "${BUILD_ROOT:-}" ]; then echo "$BUILD_ROOT/$APP/$1/$2/target"; else echo "$EX/bm_${1}_${2}_target"; fi; }  # config row
+sdir() { if [ -n "${BUILD_ROOT:-}" ]; then echo "$BUILD_ROOT/$APP/$1/$2/results"; else echo "$EX/verifopt_results_bm_${1}_${2}_target"; fi; }
+ostore() { echo "${ORACLE_STORE:-$BUILD_ROOT/$APP/$1/oracle/store}"; }
 binpath() { echo "$(tdir "$1" "$2")/$TARGET/release/$BIN"; }
 
 # cargo verifopt for one (config, row); extra args follow
@@ -85,7 +96,9 @@ cv() {
   # each other: only 0 is a clean timing) and the analysis phase's own time.
   local others; others=$(pgrep -fc 'bin/cargo-verifopt verifopt' || true)
   local tf; tf=$(mktemp)
-  ( cd "$EX" && CARGO_PROFILE_RELEASE_LTO=$lto RUSTFLAGS="$flags" VERIFOPT_BUILD_STD=1 \
+  local store_env=()
+  [ -n "${BUILD_ROOT:-}" ] && { mkdir -p "$(sdir "$cfg" "$row")"; store_env=(VERIFOPT_STORE_DIR="$(sdir "$cfg" "$row")"); }
+  ( cd "$EX" && env "${store_env[@]}" CARGO_PROFILE_RELEASE_LTO=$lto RUSTFLAGS="$flags" VERIFOPT_BUILD_STD=1 \
       VERIFOPT_LOG=monomorph=warn /run/current-system/sw/bin/time -o "$tf" -f "%e %M" \
       cargo verifopt --release --target-dir "$(tdir "$cfg" "$row")" \
       --bin "$BIN" --target $TARGET "$@" ) > "$RESULTS/build_${cfg}_${row}.log" 2>&1
@@ -111,6 +124,7 @@ build() {
   for cfg in $CONFIGS; do
     for row in $(rows); do
       rm -rf "$(tdir "$cfg" "$row")" "$(sdir "$cfg" "$row")"
+      mkdir -p "$(dirname "$(sdir "$cfg" "$row")")"
       # a row name ending in _canon builds that row with --canonical
       local base=${row%_canon} canon=()
       [ "$base" != "$row" ] && canon=(--canonical)
@@ -121,7 +135,24 @@ build() {
       # built rewrite-only from that config's store of the same row (the VFE /
       # elim configs' -Z flags don't change crate ids, so the store matches;
       # the compiler warns if not). Plain and hook rows build as usual.
-      if [ -n "${STORE_FROM:-}" ] && [ "$cfg" != "$STORE_FROM" ] && [ "$base" != plain ] && [ "${base#hook_k}" = "$base" ]; then
+      # K_FROM=1: an analysis row with K > 1 is a rewrite-only build from the
+      # K = 1 row's store (same analysis and roots; stores hold each site's
+      # full set and exact lists up to 8 instances, whatever K), so each
+      # analysis runs once per config.
+      local kk=${base##*_k}
+      if [ -n "${K_FROM:-}" ] && [ "$kk" != "$base" ] && [ "$kk" != "$K_FROM" ] && [ "${base#hook_k}" = "$base" ] && [ "${base#oracle_k}" = "$base" ]; then
+        local srow=${base%_k*}_k${K_FROM}; [ "$nr" != "${row%_canon}" ] && srow=${srow}_roots
+        local from; from=$(sdir "$cfg" "$srow")
+        if [ -f "$from/verifopt_store.json" ]; then
+          mkdir -p "$(sdir "$cfg" "$row")"; cp "$from/verifopt_store.json" "$(sdir "$cfg" "$row")/"
+          VERIFOPT_STORE_DIR=$(sdir "$cfg" "$row") cv "$cfg" "$row" --skip-analysis --max-candidates "$kk" "${canon[@]}"
+        else
+          echo "$cfg $row: no $srow store to copy"; false
+        fi
+        echo "$cfg $row rc=$? $(date +%T)"
+        continue
+      fi
+      if [ -n "${STORE_FROM:-}" ] && [ "$cfg" != "$STORE_FROM" ] && [ "$base" != plain ] && [ "${base#hook_k}" = "$base" ] && [ "${base#oracle_k}" = "$base" ]; then
         local from; from=$(sdir "$STORE_FROM" "$row")
         if [ -f "$from/verifopt_store.json" ]; then
           cp -r "$from" "$(sdir "$cfg" "$row")"
@@ -143,13 +174,20 @@ build() {
         rtax_k*) VERIFOPT_RTA=ext cv "$cfg" "$row" --max-candidates "${base#rtax_k}" "${canon[@]}" ;;
         ander_k*) VERIFOPT_RUPTA=ander cv "$cfg" "$row" --max-candidates "${base#ander_k}" "${canon[@]}" ;;
         cs1_k*) VERIFOPT_RUPTA=cs:1 cv "$cfg" "$row" --max-candidates "${base#cs1_k}" "${canon[@]}" ;;
+        oracle_k*)
+          local src; src=$(ostore "$cfg")
+          [ -f "$src/verifopt_store.json" ] || { echo "$cfg $row: no oracle store in $src"; continue; }
+          mkdir -p "$(sdir "$cfg" "$row")"; cp "$src/verifopt_store.json" "$(sdir "$cfg" "$row")/"
+          RUSTC_LOG=rustc_codegen_ssa::mir::verifopt_rewrite=debug VERIFOPT_STORE_DIR=$(sdir "$cfg" "$row") \
+            cv "$cfg" "$row" --skip-analysis --max-candidates "${base#oracle_k}" "${canon[@]}" ;;
         hook_k*)
           # verifopt's store for this K, rewrite off: partitioning only
           local k=${base#hook_k} src
           # the same canonical-ness first (a stale store of the other kind
           # may be lying around from an older run), then the other
-          local same=verifopt_k$k other=verifopt_k${k}_canon
-          [ ${#canon[@]} -gt 0 ] && { same=verifopt_k${k}_canon; other=verifopt_k$k; }
+          local hf=${HOOK_FROM:-verifopt}
+          local same=${hf}_k$k other=${hf}_k${k}_canon
+          [ ${#canon[@]} -gt 0 ] && { same=${hf}_k${k}_canon; other=${hf}_k$k; }
           src=$(sdir "$cfg" "$same")
           [ -f "$src/verifopt_store.json" ] || src=$(sdir "$cfg" "$other")
           [ -f "$src/verifopt_store.json" ] || { echo "$cfg $row: no verifopt store to copy"; continue; }

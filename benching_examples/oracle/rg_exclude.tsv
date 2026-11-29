@@ -1,0 +1,6 @@
+<&dyn core::error::Error + core::marker::Send + core::marker::Sync as core::fmt::Display>::fmt	core::fmt::Display::fmt
+chain::<impl core::iter::Iterator for Chain<'_>>::next	core::error::Error::source
+main	std::error::Error::type_id
+<io::error::Error as core::fmt::Display>::fmt	core::fmt::Display::fmt
+core::error::request_by_type_tag::<'_, core::error::tags::Ref<core::error::tags::MaybeSizedValue<std::backtrace::Backtrace>>, dyn core::error::Error>	core::error::Error::provide
+<&dyn core::error::Error as core::fmt::Display>::fmt	core::fmt::Display::fmt

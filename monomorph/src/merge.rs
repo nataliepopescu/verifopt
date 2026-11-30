@@ -25,6 +25,10 @@ fn note_merge_size(merged: &Constraints, scope: Option<&VOID>) {
         m.set(m.get() + 1);
         m.get()
     });
+    if n >= 4096 && n.is_power_of_two() && crate::constraints::hc_stats::on() {
+        let secs = START.with(|s| s.elapsed().as_secs());
+        log::warn!("[verifopt hcstats] merges={n} elapsed={secs}s {}", crate::constraints::hc_stats::report());
+    }
     if n % 4096 != 0 {
         return;
     }

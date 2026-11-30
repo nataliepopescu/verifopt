@@ -40,6 +40,45 @@ const WRITE_FIELD_WIDEN_THRESHOLD: usize = 50;
 // this only needs to catch cases orders of magnitude beyond that.
 const NEW_VALUE_WIDEN_THRESHOLD: usize = 5_000;
 
+/// Diagnostics for the hash-consing question (VERIFOPT_HC_STATS=1): how much
+/// value work is on sub-values equal by content but held in separate
+/// allocations - what interning (one allocation per distinct value) would turn
+/// into pointer compares. Counted in the value operations below, printed with
+/// the `[verifopt progress]` samples (merge.rs).
+pub mod hc_stats {
+    use std::cell::Cell;
+    thread_local! {
+        static ON: bool = std::env::var_os("VERIFOPT_HC_STATS").is_some();
+    }
+    macro_rules! counters {
+        ($($name:ident),*) => {
+            thread_local! { $(pub static $name: Cell<u64> = const { Cell::new(0) };)* }
+            pub fn report() -> String {
+                let mut s = String::new();
+                $( s.push_str(&format!("{}={} ", stringify!($name).to_lowercase(), $name.with(|c| c.get()))); )*
+                s
+            }
+        };
+    }
+    counters!(
+        EQ_CALLS, EQ_PTR, EQ_SHALLOW_NE, EQ_DEEP, EQ_PAIR_HIT, EQ_DEEP_TRUE, EQ_DEEP_FALSE,
+        APPEND_CALLS, APPEND_PTR, APPEND_SAME_CONTENT, APPEND_DISJUNCTS, APPEND_SAME_CONTENT_DISJUNCTS,
+        PUSH_CALLS, PUSH_PRESENT, PUSH_PRESENT_PROV_DIFF, PUSH_FIELD_MERGES, FIELD_MERGE_TRIES,
+        EQ_TRUE_PROV_DIFF, APPEND_SAME_CONTENT_PROV_DIFF,
+        HASH_COMPUTED, HASH_ELEMS
+    );
+    #[inline]
+    pub fn on() -> bool {
+        ON.with(|o| *o)
+    }
+    #[inline]
+    pub fn bump(c: &'static std::thread::LocalKey<Cell<u64>>, n: u64) {
+        if on() {
+            c.with(|x| x.set(x.get() + n));
+        }
+    }
+}
+
 /// The fields `a` and `b` disagree on (a key only one has counts):
 /// `Some(None)` if none, `Some(Some(k))` if only `k`, `None` if two or more.
 /// Runs for every same-shape pair a merge compares, so it allocates nothing.
@@ -64,6 +103,7 @@ fn differing_field(a: &ADTFields, b: &ADTFields) -> Option<Option<usize>> {
 /// field values is added - unlike merging disjuncts that differ in two
 /// fields, which would lose which values go together. Provenance is joined.
 fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constraint> {
+    hc_stats::bump(&hc_stats::FIELD_MERGE_TRIES, 1);
     fn cfc_fields(c: &Option<RunningConstraint>) -> Option<&ADTFields> {
         match c {
             Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) => Some(f),
@@ -338,6 +378,8 @@ impl Constraints {
         if let Some(h) = self.hash.get() {
             return h;
         }
+        hc_stats::bump(&hc_stats::HASH_COMPUTED, 1);
+        hc_stats::bump(&hc_stats::HASH_ELEMS, self.inner.len() as u64);
         let mut combined: u64 = 0;
         for elem in self.inner.iter() {
             let mut h = DefaultHasher::new();
@@ -361,12 +403,16 @@ impl Hash for Constraints {
 
 impl PartialEq for Constraints {
     fn eq(&self, other: &Self) -> bool {
+        hc_stats::bump(&hc_stats::EQ_CALLS, 1);
         if Rc::ptr_eq(&self.inner, &other.inner) {
+            hc_stats::bump(&hc_stats::EQ_PTR, 1);
             return true;
         }
         if self.inner.len() != other.inner.len() || self.content_hash() != other.content_hash() {
+            hc_stats::bump(&hc_stats::EQ_SHALLOW_NE, 1);
             return false;
         }
+        hc_stats::bump(&hc_stats::EQ_DEEP, 1);
         // Equal hashes: compare the contents - once per pair of allocations.
         // Values built separately but equal are common (a closure's captures
         // rebuilt per call, the same parser value through several paths), and
@@ -386,9 +432,16 @@ impl PartialEq for Constraints {
             })
         });
         if known {
+            hc_stats::bump(&hc_stats::EQ_PAIR_HIT, 1);
             return true;
         }
         let equal = self.inner == other.inner;
+        hc_stats::bump(if equal { &hc_stats::EQ_DEEP_TRUE } else { &hc_stats::EQ_DEEP_FALSE }, 1);
+        // equal by content but a disjunct's provenance differs: interning
+        // with provenance in the key would keep these apart
+        if equal && hc_stats::on() && !same_prov(&self.inner, &other.inner) {
+            hc_stats::bump(&hc_stats::EQ_TRUE_PROV_DIFF, 1);
+        }
         if equal {
             EQ_PAIRS.with(|m| {
                 let mut m = m.borrow_mut();
@@ -405,6 +458,12 @@ impl PartialEq for Constraints {
         }
         equal
     }
+}
+
+/// Whether two content-equal sets carry the same provenance on every
+/// disjunct (diagnostics only: hc_stats).
+fn same_prov(a: &IndexSet<Constraint>, b: &IndexSet<Constraint>) -> bool {
+    a.iter().all(|x| b.get(x).is_some_and(|y| x.prov == y.prov))
 }
 
 thread_local! {
@@ -445,6 +504,7 @@ impl Constraints {
     }
 
     pub fn push(&mut self, new_constraint: Constraint) {
+        hc_stats::bump(&hc_stats::PUSH_CALLS, 1);
         // insert() dedups on (toc, cfc) via the custom Eq/Hash impl above,
         // but a plain insert() would silently drop the incoming prov when a
         // duplicate is already present. Merge provenance into the existing
@@ -459,7 +519,11 @@ impl Constraints {
         // existing values is mostly this case (ripgrep: ~70% of CPU in
         // merges, a deep comparison against every disjunct per push).
         if let Some(i) = self.inner.get_index_of(&new_constraint) {
+            hc_stats::bump(&hc_stats::PUSH_PRESENT, 1);
             let existing = &self.inner[i];
+            if hc_stats::on() && existing.prov != new_constraint.prov {
+                hc_stats::bump(&hc_stats::PUSH_PRESENT_PROV_DIFF, 1);
+            }
             if !existing.prov.covers(&new_constraint.prov) {
                 let mut merged = existing.clone();
                 merged.prov.join(&new_constraint.prov);
@@ -487,6 +551,7 @@ impl Constraints {
             }
             Some((i, merged))
         }) {
+            hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, 1);
             new_constraint = merged;
             Rc::make_mut(&mut self.inner).shift_remove_index(i);
         }
@@ -501,9 +566,23 @@ impl Constraints {
     }
 
     pub fn append(&mut self, new_constraints: Constraints) {
+        hc_stats::bump(&hc_stats::APPEND_CALLS, 1);
         // x ∪ x = x (e.g. merging a value both sides left unchanged).
         if Rc::ptr_eq(&self.inner, &new_constraints.inner) {
+            hc_stats::bump(&hc_stats::APPEND_PTR, 1);
             return;
+        }
+        if hc_stats::on() {
+            hc_stats::bump(&hc_stats::APPEND_DISJUNCTS, new_constraints.inner.len() as u64);
+            // same content, different allocation (by the cached hashes): the
+            // whole merge below is redundant - a pointer compare with interning
+            if self.inner.len() == new_constraints.inner.len() && self.content_hash() == new_constraints.content_hash() {
+                hc_stats::bump(&hc_stats::APPEND_SAME_CONTENT, 1);
+                hc_stats::bump(&hc_stats::APPEND_SAME_CONTENT_DISJUNCTS, new_constraints.inner.len() as u64);
+                if !same_prov(&self.inner, &new_constraints.inner) {
+                    hc_stats::bump(&hc_stats::APPEND_SAME_CONTENT_PROV_DIFF, 1);
+                }
+            }
         }
         for c in new_constraints.inner.iter() {
             self.push(c.clone());

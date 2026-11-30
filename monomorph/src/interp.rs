@@ -1857,21 +1857,13 @@ impl<'a> InterpPass<'a> {
             drop(_g);
 
             match to {
-                toc @ Some(_) => match constraint {
-                    Constraint {
-                        toc: None,
-                        cfc,
-                        prov,
-                    } => {
+                toc @ Some(_) => match &constraint.toc {
+                    None => {
                         let _g =
                             self.timing_span(TimingCat::LiftTraitobjtysUncachedPush1, cur_scope);
-                        constraints.push(Constraint::new(toc, cfc).with_prov(prov));
+                        constraints.push(Constraint::new(toc, constraint.cfc.clone()).with_prov(constraint.prov.clone()));
                     }
-                    Constraint {
-                        toc: Some(ref existing_toc),
-                        cfc: ref _cfc,
-                        prov: _,
-                    } => {
+                    Some(existing_toc) => {
                         if *existing_toc != toc.unwrap() {
                             todo!("update existing TOC");
                         } else {
@@ -2389,12 +2381,8 @@ impl<'a> InterpPass<'a> {
                 }
                 for constraint in constraints.inner.iter() {
                     let constraint = constraint.clone();
-                    match constraint {
-                        Constraint {
-                            toc: _,
-                            cfc: Some(cf),
-                            prov: _,
-                        } => match self.interp_constraint_as_fn(
+                    match &constraint.cfc {
+                        Some(cf) => match self.interp_constraint_as_fn(
                             term_span,
                             ctxt,
                             call_stack,
@@ -5339,12 +5327,8 @@ impl<'a> InterpPass<'a> {
     ) -> (bool, Vec<(DefId, Option<GenericArgs>)>) {
         //debug!("RESOLVE DEFID");
 
-        match constraint {
-            Constraint {
-                toc: Some(toc_),
-                cfc: _,
-                prov: _,
-            } => {
+        match (&constraint.toc, &constraint.cfc) {
+            (Some(toc_), _) => {
                 if *trait_defid != toc_.0.def.0 {
                     return (false, vec![]);
                 }
@@ -5365,11 +5349,7 @@ impl<'a> InterpPass<'a> {
                     }
                 }
             }
-            Constraint {
-                toc: None,
-                cfc: Some(cfc),
-                prov: _,
-            } => match cfc {
+            (None, Some(cfc)) => match cfc {
                 RunningConstraint::Adt(adtdef, genargs, _, fields) => {
                     self.resolve_adt_helper(term_span, trait_defid, adtdef, genargs, fields)
                 }
@@ -6681,12 +6661,8 @@ impl<'a> InterpPass<'a> {
         }
 
         for constraint in constraints.inner.iter() {
-            match constraint {
-                Constraint {
-                    toc: _,
-                    cfc: Some(RunningConstraint::Scalar(Some(num))),
-                    prov: _,
-                } => {
+            match &constraint.cfc {
+                Some(RunningConstraint::Scalar(Some(num))) => {
                     // Increment matching branch counters
                     let mut set = false;
                     for (i, (val, _bb)) in targets.branches().enumerate() {

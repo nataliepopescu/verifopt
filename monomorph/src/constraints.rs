@@ -65,7 +65,7 @@ pub mod hc_stats {
         APPEND_CALLS, APPEND_PTR, APPEND_SAME_CONTENT, APPEND_DISJUNCTS, APPEND_SAME_CONTENT_DISJUNCTS,
         PUSH_CALLS, PUSH_PRESENT, PUSH_PRESENT_PROV_DIFF, PUSH_FIELD_MERGES, FIELD_MERGE_TRIES,
         EQ_TRUE_PROV_DIFF, APPEND_SAME_CONTENT_PROV_DIFF,
-        HASH_COMPUTED, HASH_ELEMS
+        HASH_COMPUTED, HASH_ELEMS, INTERN_HITS, INTERN_NEW
     );
     #[inline]
     pub fn on() -> bool {
@@ -174,7 +174,6 @@ fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constrai
     {
         return None;
     }
-    let mut merged = a.clone();
     let union_at = |into: &mut ADTFields, from: &ADTFields, k: usize| {
         if let Some(v) = from.get(&k) {
             into.entry(k).or_insert_with(Constraints::new).append(v.clone());
@@ -182,18 +181,20 @@ fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constrai
     };
     // `b`'s fields are only read: borrowed, not copied (they were cloned
     // whole per merge level, a large share of ripgrep's merge time).
-    if let Some(k) = cfc_diff {
-        let from = cfc_fields(&b.cfc).expect("same shape");
-        if let Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) = &mut merged.cfc {
-            union_at(f, from, k);
+    let mut merged = a.rebuild(|toc, cfc| {
+        if let Some(k) = cfc_diff {
+            let from = cfc_fields(&b.cfc).expect("same shape");
+            if let Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) = cfc {
+                union_at(f, from, k);
+            }
         }
-    }
-    if let Some(k) = toc_diff {
-        let from = toc_fields(&b.toc.as_ref().expect("same shape").1);
-        if let Some((_, TraitObjConstraint::Adt(_, _, _, f) | TraitObjConstraint::Closure(_, _, f))) = &mut merged.toc {
-            union_at(f, from, k);
+        if let Some(k) = toc_diff {
+            let from = toc_fields(&b.toc.as_ref().expect("same shape").1);
+            if let Some((_, TraitObjConstraint::Adt(_, _, _, f) | TraitObjConstraint::Closure(_, _, f))) = toc {
+                union_at(f, from, k);
+            }
         }
-    }
+    });
     merged.prov.join(&b.prov);
     Some(merged)
 }
@@ -380,11 +381,11 @@ impl Constraints {
         }
         hc_stats::bump(&hc_stats::HASH_COMPUTED, 1);
         hc_stats::bump(&hc_stats::HASH_ELEMS, self.inner.len() as u64);
+        // the nodes' own hashes (computed once, when interned), mixed so the
+        // xor of related hashes doesn't cancel
         let mut combined: u64 = 0;
         for elem in self.inner.iter() {
-            let mut h = DefaultHasher::new();
-            elem.hash(&mut h);
-            combined ^= h.finish();
+            combined ^= elem.node_hash().wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
         }
         self.hash.set(Some(combined));
         combined
@@ -413,48 +414,14 @@ impl PartialEq for Constraints {
             return false;
         }
         hc_stats::bump(&hc_stats::EQ_DEEP, 1);
-        // Equal hashes: compare the contents - once per pair of allocations.
-        // Values built separately but equal are common (a closure's captures
-        // rebuilt per call, the same parser value through several paths), and
-        // the comparison recurses into every nested set: without remembering
-        // equal pairs, shared sub-values are compared again on every path to
-        // them (exponential in the nesting depth - the Morphic parser
-        // combinators under the RTA fallback spent ~70% of their time here).
-        // The Weaks validate an entry: an allocation that died, or was
-        // mutated (Rc::make_mut moves the value away from outstanding Weaks),
-        // no longer upgrades to the same pointer.
-        let (a, b) = (Rc::as_ptr(&self.inner) as usize, Rc::as_ptr(&other.inner) as usize);
-        let key = if a < b { (a, b) } else { (b, a) };
-        let known = EQ_PAIRS.with(|m| {
-            m.borrow().get(&key).is_some_and(|(wa, wb)| {
-                wa.upgrade().is_some_and(|x| Rc::as_ptr(&x) as usize == key.0)
-                    && wb.upgrade().is_some_and(|x| Rc::as_ptr(&x) as usize == key.1)
-            })
-        });
-        if known {
-            hc_stats::bump(&hc_stats::EQ_PAIR_HIT, 1);
-            return true;
-        }
-        let equal = self.inner == other.inner;
+        // Same size and hash: compare the disjuncts. Nodes are interned, so
+        // this is a hash lookup and a pointer compare per disjunct - no
+        // recursion into nested values.
+        let equal = self.inner.iter().all(|c| other.inner.contains(c));
         hc_stats::bump(if equal { &hc_stats::EQ_DEEP_TRUE } else { &hc_stats::EQ_DEEP_FALSE }, 1);
-        // equal by content but a disjunct's provenance differs: interning
-        // with provenance in the key would keep these apart
+        // equal by content but a disjunct's provenance differs
         if equal && hc_stats::on() && !same_prov(&self.inner, &other.inner) {
             hc_stats::bump(&hc_stats::EQ_TRUE_PROV_DIFF, 1);
-        }
-        if equal {
-            EQ_PAIRS.with(|m| {
-                let mut m = m.borrow_mut();
-                if m.len() >= 1 << 16 && m.len().is_power_of_two() {
-                    m.retain(|_, (wa, wb)| wa.strong_count() > 0 && wb.strong_count() > 0);
-                }
-                let (wa, wb) = if a < b {
-                    (Rc::downgrade(&self.inner), Rc::downgrade(&other.inner))
-                } else {
-                    (Rc::downgrade(&other.inner), Rc::downgrade(&self.inner))
-                };
-                m.insert(key, (wa, wb));
-            });
         }
         equal
     }
@@ -466,12 +433,6 @@ fn same_prov(a: &IndexSet<Constraint>, b: &IndexSet<Constraint>) -> bool {
     a.iter().all(|x| b.get(x).is_some_and(|y| x.prov == y.prov))
 }
 
-thread_local! {
-    /// Pairs of value-set allocations found equal by content (PartialEq for
-    /// Constraints).
-    static EQ_PAIRS: RefCell<HashMap<(usize, usize), (Weak<IndexSet<Constraint>>, Weak<IndexSet<Constraint>>)>> =
-        RefCell::new(HashMap::new());
-}
 impl Eq for Constraints {}
 
 impl Constraints {
@@ -663,20 +624,23 @@ impl Constraints {
                 let new_set: IndexSet<Constraint> = old
                     .iter()
                     .map(|c| {
-                        let mut c = c.clone();
-                        if let Some(RunningConstraint::Adt(_, _, variant, fields)) = &mut c.cfc {
-                            let applies = match target_variant {
+                        let applies = match &c.cfc {
+                            Some(RunningConstraint::Adt(_, _, variant, _)) => match target_variant {
                                 Some(v) => variant.is_none() || *variant == Some(v),
                                 None => true,
-                            };
-                            if applies {
+                            },
+                            // a by-value capture written by an FnMut closure
+                            Some(RunningConstraint::Closure(..)) => true,
+                            _ => false,
+                        };
+                        if !applies {
+                            return c.clone();
+                        }
+                        c.rebuild(|_, cfc| {
+                            if let Some(RunningConstraint::Adt(_, _, _, fields) | RunningConstraint::Closure(_, _, fields)) = cfc {
                                 fields.insert(idx, new.clone());
                             }
-                        } else if let Some(RunningConstraint::Closure(_, _, captures)) = &mut c.cfc {
-                            // a by-value capture written by an FnMut closure
-                            captures.insert(idx, new.clone());
-                        }
-                        c
+                        })
                     })
                     .collect();
                 self.inner = Rc::new(new_set);
@@ -698,25 +662,25 @@ impl Constraints {
                 let new_set: IndexSet<Constraint> = old
                     .iter()
                     .map(|c| {
-                        let mut c = c.clone();
-                        if let Some(RunningConstraint::Adt(_, _, variant, fields)) = &mut c.cfc {
-                            let applies = match target_variant {
+                        let applies = match &c.cfc {
+                            Some(RunningConstraint::Adt(_, _, variant, _)) => match target_variant {
                                 Some(v) => variant.is_none() || *variant == Some(v),
                                 None => true,
-                            };
-                            if applies {
+                            },
+                            Some(RunningConstraint::Closure(..)) => true,
+                            _ => false,
+                        };
+                        if !applies {
+                            return c.clone();
+                        }
+                        c.rebuild(|_, cfc| {
+                            if let Some(RunningConstraint::Adt(_, _, _, fields) | RunningConstraint::Closure(_, _, fields)) = cfc {
                                 let mut nested =
                                     fields.get(&idx).cloned().unwrap_or_else(|| field_skeleton(first));
                                 nested.write_field(rest.clone(), new.clone());
                                 fields.insert(idx, nested);
                             }
-                        } else if let Some(RunningConstraint::Closure(_, _, captures)) = &mut c.cfc {
-                            let mut nested =
-                                captures.get(&idx).cloned().unwrap_or_else(|| field_skeleton(first));
-                            nested.write_field(rest.clone(), new.clone());
-                            captures.insert(idx, nested);
-                        }
-                        c
+                        })
                     })
                     .collect();
                 self.inner = Rc::new(new_set);
@@ -764,25 +728,102 @@ impl Constraints {
     }
 }
 
-// Maybe organize TraitObjConstraints by trait..? Like if we have two potentially obfuscating
-// dynamic calls (one for Option and one for inner TraitObj)
-#[derive(Debug, Clone)]
-pub struct Constraint {
+/// A disjunct's content - its trait-object part and its value - interned
+/// (hash-consed): every node is built through `intern`, which returns the
+/// existing node for equal content, so equal content is the same allocation.
+/// Equality is then a pointer compare and the hash is computed once, when the
+/// node is built (profiles of the analyses that don't finish - Morphic
+/// parse_json, ripgrep - spent most of their time hashing, comparing and
+/// cloning these nodes, generic args included, and every deep compare found
+/// its two sides equal). Immutable: a changed value is a new node
+/// (`Constraint::new`, `Constraint::rebuild`).
+pub struct NodeData {
     pub toc: Option<(TraitObjTy, TraitObjConstraint)>,
     pub cfc: Option<RunningConstraint>,
+    hash: u64,
+}
+
+thread_local! {
+    /// Interned nodes by content hash. Weak: a node nothing holds goes away;
+    /// dead entries are purged as the table grows.
+    static NODES: RefCell<(HashMap<u64, Vec<Weak<NodeData>>>, usize)> = RefCell::new((HashMap::new(), 1 << 16));
+}
+
+fn intern(toc: Option<(TraitObjTy, TraitObjConstraint)>, cfc: Option<RunningConstraint>) -> Rc<NodeData> {
+    // Children are interned already: hashing a nested Constraint writes its
+    // cached hash, a nested Constraints its cached content hash.
+    let mut h = DefaultHasher::new();
+    toc.hash(&mut h);
+    cfc.hash(&mut h);
+    let hash = h.finish();
+    NODES.with(|t| {
+        let mut t = t.borrow_mut();
+        let (table, purge_at) = &mut *t;
+        let bucket = table.entry(hash).or_default();
+        for w in bucket.iter() {
+            if let Some(n) = w.upgrade()
+                && n.toc == toc
+                && n.cfc == cfc
+            {
+                hc_stats::bump(&hc_stats::INTERN_HITS, 1);
+                return n;
+            }
+        }
+        hc_stats::bump(&hc_stats::INTERN_NEW, 1);
+        bucket.retain(|w| w.strong_count() > 0);
+        let n = Rc::new(NodeData { toc, cfc, hash });
+        bucket.push(Rc::downgrade(&n));
+        if table.len() >= *purge_at {
+            table.retain(|_, b| {
+                b.retain(|w| w.strong_count() > 0);
+                !b.is_empty()
+            });
+            *purge_at = (table.len() * 2).max(1 << 16);
+        }
+        n
+    })
+}
+
+/// Interned nodes alive (diagnostics).
+pub fn interned_nodes() -> usize {
+    NODES.with(|t| t.borrow().0.values().map(|b| b.iter().filter(|w| w.strong_count() > 0).count()).sum())
+}
+
+// Maybe organize TraitObjConstraints by trait..? Like if we have two potentially obfuscating
+// dynamic calls (one for Option and one for inner TraitObj)
+#[derive(Clone)]
+pub struct Constraint {
+    node: Rc<NodeData>,
     pub prov: TagProv,
 }
 
+impl std::ops::Deref for Constraint {
+    type Target = NodeData;
+    fn deref(&self) -> &NodeData {
+        &self.node
+    }
+}
+
+impl std::fmt::Debug for Constraint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Constraint")
+            .field("toc", &self.node.toc)
+            .field("cfc", &self.node.cfc)
+            .field("prov", &self.prov)
+            .finish()
+    }
+}
+
+// Provenance isn't part of a disjunct's identity (as before interning).
 impl PartialEq for Constraint {
     fn eq(&self, o: &Self) -> bool {
-        self.toc == o.toc && self.cfc == o.cfc
+        Rc::ptr_eq(&self.node, &o.node)
     }
 }
 impl Eq for Constraint {}
 impl Hash for Constraint {
     fn hash<H: Hasher>(&self, s: &mut H) {
-        self.toc.hash(s);
-        self.cfc.hash(s);
+        s.write_u64(self.node.hash);
     }
 }
 
@@ -792,10 +833,25 @@ impl Constraint {
         cfc: Option<RunningConstraint>,
     ) -> Constraint {
         Self {
-            toc,
-            cfc,
+            node: intern(toc, cfc),
             prov: TagProv::Unknown,
         }
+    }
+
+    /// The node's content hash (computed once, when it was interned).
+    pub fn node_hash(&self) -> u64 {
+        self.node.hash
+    }
+
+    /// This disjunct with its content changed by `f` (a new interned node),
+    /// provenance kept.
+    pub fn rebuild(
+        &self,
+        f: impl FnOnce(&mut Option<(TraitObjTy, TraitObjConstraint)>, &mut Option<RunningConstraint>),
+    ) -> Constraint {
+        let (mut toc, mut cfc) = (self.node.toc.clone(), self.node.cfc.clone());
+        f(&mut toc, &mut cfc);
+        Constraint { node: intern(toc, cfc), prov: self.prov.clone() }
     }
 
     pub fn with_prov(mut self, prov: TagProv) -> Self {

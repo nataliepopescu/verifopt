@@ -758,15 +758,11 @@ impl<'a> RvalConverter<'a> {
 
         for traitobjty in traitobjtys {
             for constraint in constraints.inner.iter() {
-                match constraint {
-                    Constraint { toc: Some(_), .. } => {
+                match (&constraint.toc, &constraint.cfc) {
+                    (Some(_), _) => {
                         new_constraints.push(constraint.clone());
                     }
-                    Constraint {
-                        toc: None,
-                        cfc: Some(cfc_),
-                        prov: _,
-                    } => {
+                    (None, Some(cfc_)) => {
                         let candidate_defids = self.get_defid_candidates(&cfc_);
 
                         if candidate_defids.is_empty() {
@@ -934,15 +930,11 @@ impl<'a> RvalConverter<'a> {
         maybe_trait_ty: &Option<Vec<TraitObjTy>>,
         constraint: &Constraint,
     ) -> Option<(TraitObjTy, TraitObjConstraint)> {
-        match constraint {
-            Constraint { toc: Some(to_), .. } => {
+        match (&constraint.toc, &constraint.cfc) {
+            (Some(to_), _) => {
                 return Some(to_.clone());
             }
-            Constraint {
-                toc: None,
-                cfc: Some(maybe_to),
-                prov: _,
-            } => {
+            (None, Some(maybe_to)) => {
                 match maybe_to {
                     RunningConstraint::Adt(adtdef, adt_genargs, variant_idx, fields) => {
                         // If we get Some, that means this struct/adt implements one or more
@@ -1655,55 +1647,18 @@ impl<'a> RvalConverter<'a> {
         if c_op1.len() != 1 || c_op2.len() != 1 {
             return Constraint::new(None, Some(RunningConstraint::Scalar(None)));
         }
-        match (c_op1.at(0).clone(), c_op2.at(0).clone()) {
-            (
-                Constraint {
-                    toc: None,
-                    cfc: Some(RunningConstraint::Scalar(Some(val1))),
-                    prov: _,
-                },
-                Constraint {
-                    toc: None,
-                    cfc: Some(RunningConstraint::Scalar(Some(val2))),
-                    prov: _,
-                },
-            ) => Constraint::new(None, Some(RunningConstraint::Scalar(Some(f(val1, val2))))),
-            (
-                Constraint {
-                    toc: None,
-                    cfc: Some(RunningConstraint::Scalar(Some(val1))),
-                    prov: _,
-                },
-                Constraint {
-                    toc: to,
-                    cfc: Some(RunningConstraint::Scalar(Some(val2))),
-                    prov: _,
-                },
-            ) => Constraint::new(to, Some(RunningConstraint::Scalar(Some(f(val1, val2))))),
-            (
-                Constraint {
-                    toc: to,
-                    cfc: Some(RunningConstraint::Scalar(Some(val1))),
-                    prov: _,
-                },
-                Constraint {
-                    toc: None,
-                    cfc: Some(RunningConstraint::Scalar(Some(val2))),
-                    prov: _,
-                },
-            ) => Constraint::new(to, Some(RunningConstraint::Scalar(Some(f(val1, val2))))),
-            (
-                Constraint {
-                    toc: _to1,
-                    cfc: Some(RunningConstraint::Scalar(Some(_val1))),
-                    prov: _,
-                },
-                Constraint {
-                    toc: _to2,
-                    cfc: Some(RunningConstraint::Scalar(Some(_val2))),
-                    prov: _,
-                },
-            ) => todo!(),
+        let (a, b) = (c_op1.at(0), c_op2.at(0));
+        match ((&a.toc, &a.cfc), (&b.toc, &b.cfc)) {
+            ((None, Some(RunningConstraint::Scalar(Some(val1)))), (None, Some(RunningConstraint::Scalar(Some(val2))))) => {
+                Constraint::new(None, Some(RunningConstraint::Scalar(Some(f(*val1, *val2)))))
+            }
+            ((None, Some(RunningConstraint::Scalar(Some(val1)))), (to, Some(RunningConstraint::Scalar(Some(val2)))))
+            | ((to, Some(RunningConstraint::Scalar(Some(val1)))), (None, Some(RunningConstraint::Scalar(Some(val2))))) => {
+                Constraint::new(to.clone(), Some(RunningConstraint::Scalar(Some(f(*val1, *val2)))))
+            }
+            ((_to1, Some(RunningConstraint::Scalar(Some(_val1)))), (_to2, Some(RunningConstraint::Scalar(Some(_val2))))) => {
+                todo!()
+            }
             _ => Constraint::new(None, Some(RunningConstraint::Scalar(None))),
         }
     }
@@ -1767,17 +1722,12 @@ impl<'a> RvalConverter<'a> {
         if c_op.len() != 1 {
             return Constraint::new(None, Some(RunningConstraint::Scalar(None)));
         }
-        match c_op.at(0).clone() {
-            Constraint {
-                toc: to,
-                cfc: Some(RunningConstraint::Scalar(Some(val))),
-                prov: _,
-            } => Constraint::new(to, Some(RunningConstraint::Scalar(Some(f(val))))),
-            Constraint {
-                toc: to,
-                cfc: _,
-                prov: _,
-            } => Constraint::new(to, Some(RunningConstraint::Scalar(None))),
+        let c = c_op.at(0);
+        match &c.cfc {
+            Some(RunningConstraint::Scalar(Some(val))) => {
+                Constraint::new(c.toc.clone(), Some(RunningConstraint::Scalar(Some(f(*val)))))
+            }
+            _ => Constraint::new(c.toc.clone(), Some(RunningConstraint::Scalar(None))),
         }
     }
 

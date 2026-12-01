@@ -41,7 +41,6 @@ use crate::timing::{SelfTimeGuard, TimingCat, TimingStats};
 use crate::trait_collect::TraitStore;
 use crate::wto::BBDeps;
 use crate::write_log::SharedLog;
-use indexmap::IndexSet;
 use std::rc::{Rc, Weak};
 
 const MAX_DEPTH: u32 = 50;
@@ -460,7 +459,7 @@ pub struct InterpPass<'a> {
 }
 
 thread_local! {
-    static LIFT_TRAITOBJTYS_CACHE: RefCell<HashMap<(usize, u64), (Weak<IndexSet<Constraint>>, Constraints)>> = RefCell::new(HashMap::new());
+    static LIFT_TRAITOBJTYS_CACHE: RefCell<HashMap<(usize, u64), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
 }
 
 #[derive(Clone, PartialEq)]
@@ -3265,7 +3264,7 @@ impl<'a> InterpPass<'a> {
         // Replay logs (write_log) kept by the memos: entries with one, logged
         // values, and the distinct ones (by pointer) with their node count.
         let (wl_entries, wl_values, wl_distinct, wl_nodes) = {
-            let mut seen: HashSet<*const IndexSet<Constraint>> = HashSet::new();
+            let mut seen: HashSet<*const crate::constraints::NodeSet> = HashSet::new();
             let (mut entries, mut values, mut nodes) = (0usize, 0usize, 0usize);
             let em = self.exact_memo.borrow();
             let vm = self.virtual_call_memo.borrow();

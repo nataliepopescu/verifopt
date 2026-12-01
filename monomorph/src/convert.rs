@@ -22,7 +22,6 @@ use crate::interp::InterpPass;
 use crate::timing::TimingCat;
 use crate::sig_collect::SigVal;
 
-use indexmap::IndexSet;
 use log::debug;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -180,7 +179,7 @@ pub fn is_opaque_internal(ty: &Ty) -> bool {
 }
 
 thread_local! {
-    static CONVERT_CAST_HELPER_CACHE: RefCell<std::collections::HashMap<(usize, (u64, u64)), (Weak<IndexSet<Constraint>>, Constraints)>> = RefCell::new(std::collections::HashMap::new());
+    static CONVERT_CAST_HELPER_CACHE: RefCell<std::collections::HashMap<(usize, (u64, u64)), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(std::collections::HashMap::new());
 }
 
 impl<'a> RvalConverter<'a> {

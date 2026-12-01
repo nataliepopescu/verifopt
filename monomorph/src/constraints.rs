@@ -23,7 +23,31 @@ use indexmap::IndexSet;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::BuildHasherDefault;
 use std::rc::{Rc, Weak};
+
+/// Hasher for keys that are already a well-mixed 64-bit hash (an interned
+/// node's: Constraint::hash writes it with write_u64): passes it through
+/// instead of running SipHash over it again.
+#[derive(Default, Clone, Copy)]
+pub struct PassHasher(u64);
+impl Hasher for PassHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = self.0.rotate_left(5) ^ n;
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        // not expected (the keys write one u64); FNV-1a as a fallback
+        for b in bytes {
+            self.0 = (self.0 ^ *b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+}
+pub type PassBuild = BuildHasherDefault<PassHasher>;
+/// A value's disjuncts.
+pub type NodeSet = IndexSet<Constraint, PassBuild>;
 
 // Once a base's own disjunct count has already proven itself this large,
 // write_field's per-disjunct loop (clone one, insert the new field into
@@ -65,7 +89,9 @@ pub mod hc_stats {
         APPEND_CALLS, APPEND_PTR, APPEND_SAME_CONTENT, APPEND_DISJUNCTS, APPEND_SAME_CONTENT_DISJUNCTS,
         PUSH_CALLS, PUSH_PRESENT, PUSH_PRESENT_PROV_DIFF, PUSH_FIELD_MERGES, FIELD_MERGE_TRIES,
         EQ_TRUE_PROV_DIFF, APPEND_SAME_CONTENT_PROV_DIFF,
-        HASH_COMPUTED, HASH_ELEMS, INTERN_HITS, INTERN_NEW
+        HASH_COMPUTED, HASH_ELEMS, INTERN_HITS, INTERN_NEW,
+        FLATTEN_CALLS, FLATTEN_REPEAT, FLATTEN_OUT_EMPTY, FLATTEN_REPEAT_EMPTY,
+        FLATTEN_PUSHES, FLATTEN_PUSHES_NEW, FLATTEN_REPEAT_PUSHES, FLATTEN_REPEAT_PUSHES_NEW
     );
     #[inline]
     pub fn on() -> bool {
@@ -104,6 +130,11 @@ fn differing_field(a: &ADTFields, b: &ADTFields) -> Option<Option<usize>> {
 /// fields, which would lose which values go together. Provenance is joined.
 fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constraint> {
     hc_stats::bump(&hc_stats::FIELD_MERGE_TRIES, 1);
+    // different shapes (or a kind that never merges) - the full test below
+    // would say no; this one is a compare of two cached u64s
+    if a.shape == 0 || a.shape != b.shape {
+        return None;
+    }
     fn cfc_fields(c: &Option<RunningConstraint>) -> Option<&ADTFields> {
         match c {
             Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) => Some(f),
@@ -358,14 +389,22 @@ pub fn adt_field_idx(elem: &ProjectionElem) -> usize {
 // Set of positive constraints; negative constraints are resolved immediately by removing them from the set
 #[derive(Default, Clone)]
 pub struct Constraints {
-    pub inner: Rc<IndexSet<Constraint>>,
+    pub inner: Rc<NodeSet>,
     /// Cached content hash (see content_hash). Values nest deeply (fields,
     /// captures), and every push into an IndexSet hashes the whole disjunct,
     /// so recomputing it each time made merges quadratic in value size.
     /// Reset by everything that changes `inner` (push, write_field) - code
     /// that replaces `inner` directly must call `invalidate_hash`.
     hash: Cell<Option<u64>>,
+    /// push's merge partners by shape (NodeData::shape -> the disjuncts of
+    /// that shape): built when push first needs it on a set of at least
+    /// SHAPE_INDEX_MIN disjuncts, kept up to date by push, dropped by
+    /// invalidate_hash (every other change of `inner`).
+    shapes: Option<Rc<HashMap<u64, Vec<Constraint>, PassBuild>>>,
 }
+
+/// Sets smaller than this scan all their disjuncts for merge partners.
+const SHAPE_INDEX_MIN: usize = 16;
 
 impl std::fmt::Debug for Constraints {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -393,6 +432,7 @@ impl Constraints {
 
     pub fn invalidate_hash(&mut self) {
         self.hash.set(None);
+        self.shapes = None;
     }
 }
 
@@ -429,7 +469,7 @@ impl PartialEq for Constraints {
 
 /// Whether two content-equal sets carry the same provenance on every
 /// disjunct (diagnostics only: hc_stats).
-fn same_prov(a: &IndexSet<Constraint>, b: &IndexSet<Constraint>) -> bool {
+fn same_prov(a: &NodeSet, b: &NodeSet) -> bool {
     a.iter().all(|x| b.get(x).is_some_and(|y| x.prov == y.prov))
 }
 
@@ -437,17 +477,17 @@ impl Eq for Constraints {}
 
 impl Constraints {
     pub fn new() -> Constraints {
-        Self { inner: Rc::new(IndexSet::new()), hash: Cell::new(None) }
+        Self { inner: Rc::new(NodeSet::default()), hash: Cell::new(None), shapes: None }
     }
 
     pub fn from(constraint: Constraint) -> Constraints {
-        let mut set = IndexSet::with_capacity(1);
+        let mut set = NodeSet::with_capacity_and_hasher(1, PassBuild::default());
         set.insert(constraint);
-        Self { inner: Rc::new(set), hash: Cell::new(None) }
+        Self { inner: Rc::new(set), hash: Cell::new(None), shapes: None }
     }
 
     pub fn from_vec(inner: Vec<Constraint>) -> Constraints {
-        Self { inner: Rc::new(inner.into_iter().collect()), hash: Cell::new(None) }
+        Self { inner: Rc::new(inner.into_iter().collect()), hash: Cell::new(None), shapes: None }
     }
 
     pub fn len(&self) -> usize {
@@ -505,25 +545,78 @@ impl Constraints {
         // statically wired objects stalled for hours). The equality test runs
         // only on disjuncts the merge accepts (same shape, at most one field
         // apart), not on every one.
-        while let Some((i, merged)) = self.inner.iter().enumerate().find_map(|(i, c)| {
-            let merged = merge_if_one_field_differs(c, &new_constraint)?;
-            if *c == new_constraint {
-                return None;
+        //
+        // Only disjuncts of the incoming one's shape can merge with it
+        // (merge_if_one_field_differs), so a large set looks them up in its
+        // shape index instead of scanning every disjunct - tried in set
+        // order, as the scan does, so the same partner is found (ripgrep's
+        // flattened reads push thousands of disjuncts into one set: the scan
+        // made that quadratic).
+        if new_constraint.shape != 0 {
+            if self.inner.len() >= SHAPE_INDEX_MIN {
+                self.ensure_shapes();
+                loop {
+                    let mut cands: Vec<usize> = self.shapes.as_ref().unwrap().get(&new_constraint.shape)
+                        .map(|g| g.iter().filter_map(|c| self.inner.get_index_of(c)).collect())
+                        .unwrap_or_default();
+                    cands.sort_unstable();
+                    let found = cands.into_iter().find_map(|i| {
+                        let c = &self.inner[i];
+                        let merged = merge_if_one_field_differs(c, &new_constraint)?;
+                        if *c == new_constraint {
+                            return None;
+                        }
+                        Some((i, merged))
+                    });
+                    let Some((i, merged)) = found else { break };
+                    hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, 1);
+                    let removed = Rc::make_mut(&mut self.inner).shift_remove_index(i).expect("index in range");
+                    if let Some(g) = Rc::make_mut(self.shapes.as_mut().unwrap()).get_mut(&removed.shape) {
+                        g.retain(|x| *x != removed);
+                    }
+                    new_constraint = merged;
+                }
+            } else {
+                while let Some((i, merged)) = self.inner.iter().enumerate().find_map(|(i, c)| {
+                    let merged = merge_if_one_field_differs(c, &new_constraint)?;
+                    if *c == new_constraint {
+                        return None;
+                    }
+                    Some((i, merged))
+                }) {
+                    hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, 1);
+                    new_constraint = merged;
+                    Rc::make_mut(&mut self.inner).shift_remove_index(i);
+                }
+                // removals made any index stale (none is built below the size)
+                self.shapes = None;
             }
-            Some((i, merged))
-        }) {
-            hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, 1);
-            new_constraint = merged;
-            Rc::make_mut(&mut self.inner).shift_remove_index(i);
         }
         if let Some(existing) = self.inner.get(&new_constraint) {
             let mut merged = existing.clone();
             merged.prov.join(&new_constraint.prov);
             Rc::make_mut(&mut self.inner).replace(merged);
         } else {
+            if new_constraint.shape != 0
+                && let Some(idx) = self.shapes.as_mut()
+            {
+                Rc::make_mut(idx).entry(new_constraint.shape).or_default().push(new_constraint.clone());
+            }
             Rc::make_mut(&mut self.inner).insert(new_constraint);
         }
-        self.invalidate_hash();
+        // the content changed: the cached hash goes, the shape index stays
+        self.hash.set(None);
+    }
+
+    /// Builds push's shape index if the set doesn't have one.
+    fn ensure_shapes(&mut self) {
+        if self.shapes.is_none() {
+            let mut idx: HashMap<u64, Vec<Constraint>, PassBuild> = HashMap::default();
+            for c in self.inner.iter().filter(|c| c.shape != 0) {
+                idx.entry(c.shape).or_default().push(c.clone());
+            }
+            self.shapes = Some(Rc::new(idx));
+        }
     }
 
     pub fn append(&mut self, new_constraints: Constraints) {
@@ -621,7 +714,7 @@ impl Constraints {
                     );
                 }
                 let old = std::mem::take(&mut self.inner);
-                let new_set: IndexSet<Constraint> = old
+                let new_set: NodeSet = old
                     .iter()
                     .map(|c| {
                         let applies = match &c.cfc {
@@ -659,7 +752,7 @@ impl Constraints {
                     );
                 }
                 let old = std::mem::take(&mut self.inner);
-                let new_set: IndexSet<Constraint> = old
+                let new_set: NodeSet = old
                     .iter()
                     .map(|c| {
                         let applies = match &c.cfc {
@@ -741,12 +834,31 @@ pub struct NodeData {
     pub toc: Option<(TraitObjTy, TraitObjConstraint)>,
     pub cfc: Option<RunningConstraint>,
     hash: u64,
+    /// Hash of what merge_if_one_field_differs requires to be equal (ADT
+    /// def, args, variant / closure def, args; the trait-object part's
+    /// likewise), 0 for values it never merges: a cheap first test.
+    shape: u64,
+}
+
+fn node_shape(toc: &Option<(TraitObjTy, TraitObjConstraint)>, cfc: &Option<RunningConstraint>) -> u64 {
+    let mut h = DefaultHasher::new();
+    match cfc {
+        Some(RunningConstraint::Adt(d, g, v, _)) => (0u8, d, g, v).hash(&mut h),
+        Some(RunningConstraint::Closure(d, g, _)) => (1u8, d, g).hash(&mut h),
+        _ => return 0,
+    }
+    match toc {
+        None => 0u8.hash(&mut h),
+        Some((t, TraitObjConstraint::Adt(d, g, v, _))) => (1u8, t, d, g, v).hash(&mut h),
+        Some((t, TraitObjConstraint::Closure(d, g, _))) => (2u8, t, d, g).hash(&mut h),
+    }
+    h.finish() | 1
 }
 
 thread_local! {
     /// Interned nodes by content hash. Weak: a node nothing holds goes away;
     /// dead entries are purged as the table grows.
-    static NODES: RefCell<(HashMap<u64, Vec<Weak<NodeData>>>, usize)> = RefCell::new((HashMap::new(), 1 << 16));
+    static NODES: RefCell<(HashMap<u64, Vec<Weak<NodeData>>, PassBuild>, usize)> = RefCell::new((HashMap::default(), 1 << 16));
 }
 
 fn intern(toc: Option<(TraitObjTy, TraitObjConstraint)>, cfc: Option<RunningConstraint>) -> Rc<NodeData> {
@@ -771,7 +883,8 @@ fn intern(toc: Option<(TraitObjTy, TraitObjConstraint)>, cfc: Option<RunningCons
         }
         hc_stats::bump(&hc_stats::INTERN_NEW, 1);
         bucket.retain(|w| w.strong_count() > 0);
-        let n = Rc::new(NodeData { toc, cfc, hash });
+        let shape = node_shape(&toc, &cfc);
+        let n = Rc::new(NodeData { toc, cfc, hash, shape });
         bucket.push(Rc::downgrade(&n));
         if table.len() >= *purge_at {
             table.retain(|_, b| {
@@ -1055,7 +1168,7 @@ fn substitute_toc(
 }
 
 pub fn memoize_by_rc<K, T>(
-    cache: &RefCell<HashMap<(usize, K), (Weak<IndexSet<Constraint>>, T)>>,
+    cache: &RefCell<HashMap<(usize, K), (Weak<NodeSet>, T)>>,
     cs: &Constraints,
     extra_key: K,
     compute: impl FnOnce() -> T,
@@ -1104,21 +1217,21 @@ pub fn hash_val<T: Hash>(val: &T) -> u64 {
 }
 
 thread_local! {
-    static CONSTRAINTS_SIZE_CACHE: RefCell<HashMap<(usize, ()), (Weak<IndexSet<Constraint>>, usize)>> = RefCell::new(HashMap::new());
-    static CONTAINS_PARAM_CACHE: RefCell<HashMap<(usize, ()), (Weak<IndexSet<Constraint>>, bool)>> = RefCell::new(HashMap::new());
-    static WIDEN_CONSTRAINTS_CACHE: RefCell<HashMap<(usize, ()), (Weak<IndexSet<Constraint>>, Constraints)>> = RefCell::new(HashMap::new());
-    static WIDEN_SCALARS_CACHE: RefCell<HashMap<(usize, ()), (Weak<IndexSet<Constraint>>, Constraints)>> = RefCell::new(HashMap::new());
+    static CONSTRAINTS_SIZE_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, usize)>> = RefCell::new(HashMap::new());
+    static CONTAINS_PARAM_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, bool)>> = RefCell::new(HashMap::new());
+    static WIDEN_CONSTRAINTS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
+    static WIDEN_SCALARS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
     // Real cache (not diagnostic) - flatten_all's own output, keyed on the
     // same Rc identity the diagnostic above confirmed is redundant ~99.96%
     // of the time. Separate from FLATTEN_ALL_SEEN, which stays purely as a
     // hit-rate counter so we can confirm this cache is actually paying off.
-    static FLATTEN_ALL_CACHE: RefCell<HashMap<(usize, ()), (Weak<IndexSet<Constraint>>, Constraints)>> = RefCell::new(HashMap::new());
+    static FLATTEN_ALL_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
     // Diagnostic only (no caching/behavior change): tracks whether flatten_all
-    // is repeatedly called on the *same* underlying Rc<IndexSet<Constraint>>
+    // is repeatedly called on the *same* underlying Rc<NodeSet>
     // (same allocation, confirmed still alive via Weak::upgrade - not just a
     // reused address) - a high hit rate would mean flatten_all is a strong
     // candidate for the same memoize_by_rc treatment already used above.
-    static FLATTEN_ALL_SEEN: RefCell<HashMap<usize, Weak<IndexSet<Constraint>>>> =
+    static FLATTEN_ALL_SEEN: RefCell<HashMap<usize, Weak<NodeSet>>> =
         RefCell::new(HashMap::new());
     static FLATTEN_ALL_HITS: Cell<u64> = Cell::new(0);
     static FLATTEN_ALL_MISSES: Cell<u64> = Cell::new(0);
@@ -1126,7 +1239,7 @@ thread_local! {
 
 /// Diagnostics (VERIFOPT_CACHE_SIZES): entries / dead entries (key dropped)
 /// of a memoize_by_rc cache.
-pub fn rc_cache_size<K, T>(cache: &RefCell<HashMap<(usize, K), (Weak<IndexSet<Constraint>>, T)>>) -> (usize, usize) {
+pub fn rc_cache_size<K, T>(cache: &RefCell<HashMap<(usize, K), (Weak<NodeSet>, T)>>) -> (usize, usize) {
     let cache = cache.borrow();
     (cache.len(), cache.values().filter(|(w, _)| w.strong_count() == 0).count())
 }
@@ -3095,26 +3208,94 @@ fn is_transparent_pointer(adtdef: &AdtDef) -> bool {
 /// Every value nested anywhere in `c`, `c` included (project_value's opaque
 /// reads; like Context::flatten_one, without the context).
 fn flatten_nested(c: &Constraint, out: &mut Constraints) {
+    if !hc_stats::on() {
+        flatten_nested_seen(c, out, &mut HashSet::new());
+        return;
+    }
+    // Diagnostics (VERIFOPT_HC_STATS): would caching each node's flattened
+    // set help? Calls on a root flattened before (still alive), whether
+    // `out` is empty then (a cached set could be taken whole), and the
+    // pushes such calls make, new ones (not already in `out`) separately.
+    thread_local! {
+        static ROOTS: RefCell<HashMap<usize, Weak<NodeData>>> = RefCell::new(HashMap::new());
+    }
+    let key = Rc::as_ptr(&c.node) as usize;
+    let repeat = ROOTS.with(|r| {
+        let mut r = r.borrow_mut();
+        let hit = r.get(&key).is_some_and(|w| w.upgrade().is_some_and(|n| Rc::ptr_eq(&n, &c.node)));
+        if !hit {
+            if r.len() >= 1 << 20 {
+                r.retain(|_, w| w.strong_count() > 0);
+            }
+            r.insert(key, Rc::downgrade(&c.node));
+        }
+        hit
+    });
+    let empty = out.is_empty();
+    hc_stats::bump(&hc_stats::FLATTEN_CALLS, 1);
+    if repeat {
+        hc_stats::bump(&hc_stats::FLATTEN_REPEAT, 1);
+    }
+    if empty {
+        hc_stats::bump(&hc_stats::FLATTEN_OUT_EMPTY, 1);
+    }
+    if repeat && empty {
+        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_EMPTY, 1);
+    }
+    let (p0, n0) = FLATTEN_WALK.with(|w| w.get());
+    flatten_nested_seen(c, out, &mut HashSet::new());
+    let (p1, n1) = FLATTEN_WALK.with(|w| w.get());
+    hc_stats::bump(&hc_stats::FLATTEN_PUSHES, p1 - p0);
+    hc_stats::bump(&hc_stats::FLATTEN_PUSHES_NEW, n1 - n0);
+    if repeat {
+        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_PUSHES, p1 - p0);
+        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_PUSHES_NEW, n1 - n0);
+    }
+}
+
+thread_local! {
+    /// (pushes, pushes of a node not yet in the output) made by
+    /// flatten_nested_seen, for hc_stats.
+    static FLATTEN_WALK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+/// flatten_nested's walk. Values share interned nodes - a node reached on
+/// several paths is one allocation with the same children (provenance
+/// included) on each - so a node seen before is pushed again (a no-op that
+/// keeps joining provenance as before) but its children aren't walked again:
+/// the result is the same, the walk linear in distinct nodes instead of
+/// exponential in the nesting depth (ripgrep spent hours here).
+fn flatten_nested_seen(c: &Constraint, out: &mut Constraints, seen: &mut HashSet<*const NodeData>) {
+    if hc_stats::on() {
+        let new = !out.inner.contains(c);
+        FLATTEN_WALK.with(|w| {
+            let (p, n) = w.get();
+            w.set((p + 1, n + new as u64));
+        });
+    }
     out.push(c.clone());
+    if !seen.insert(&**c as *const NodeData) {
+        return;
+    }
     match &c.cfc {
         Some(RunningConstraint::Adt(_, _, _, fields)) | Some(RunningConstraint::Closure(_, _, fields)) => {
             for v in fields.values() {
                 for inner in v.inner.iter() {
-                    flatten_nested(inner, out);
+                    flatten_nested_seen(inner, out, seen);
                 }
             }
         }
         Some(RunningConstraint::Tuple(elems)) => {
             for v in elems {
                 for inner in v.inner.iter() {
-                    flatten_nested(inner, out);
+                    flatten_nested_seen(inner, out, seen);
                 }
             }
         }
-        Some(RunningConstraint::Ptr(box inner)) | Some(RunningConstraint::List(box inner)) => flatten_nested(inner, out),
+        Some(RunningConstraint::Ptr(box inner)) | Some(RunningConstraint::List(box inner)) => flatten_nested_seen(inner, out, seen),
         Some(RunningConstraint::Idk(box inner)) => {
             for ic in inner.inner.iter() {
-                flatten_nested(ic, out);
+                flatten_nested_seen(ic, out, seen);
             }
         }
         _ => {}

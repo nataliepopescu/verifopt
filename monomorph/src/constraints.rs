@@ -401,7 +401,14 @@ pub struct Constraints {
     /// SHAPE_INDEX_MIN disjuncts, kept up to date by push, dropped by
     /// invalidate_hash (every other change of `inner`).
     shapes: Option<Rc<HashMap<u64, Vec<Constraint>, PassBuild>>>,
+    /// pushes into this set that scanned without an index since it was last
+    /// dropped: the index is (re)built only for sets that keep receiving
+    /// pushes (SHAPE_INDEX_AFTER), not for every copy-on-write of a shared set
+    scans: u32,
 }
+
+/// Index-less scans a large set gets before push builds its shape index.
+const SHAPE_INDEX_AFTER: u32 = 4;
 
 /// Sets smaller than this scan all their disjuncts for merge partners.
 const SHAPE_INDEX_MIN: usize = 16;
@@ -433,6 +440,7 @@ impl Constraints {
     pub fn invalidate_hash(&mut self) {
         self.hash.set(None);
         self.shapes = None;
+        self.scans = 0;
     }
 }
 
@@ -477,17 +485,17 @@ impl Eq for Constraints {}
 
 impl Constraints {
     pub fn new() -> Constraints {
-        Self { inner: Rc::new(NodeSet::default()), hash: Cell::new(None), shapes: None }
+        Self { inner: Rc::new(NodeSet::default()), hash: Cell::new(None), shapes: None, scans: 0 }
     }
 
     pub fn from(constraint: Constraint) -> Constraints {
         let mut set = NodeSet::with_capacity_and_hasher(1, PassBuild::default());
         set.insert(constraint);
-        Self { inner: Rc::new(set), hash: Cell::new(None), shapes: None }
+        Self { inner: Rc::new(set), hash: Cell::new(None), shapes: None, scans: 0 }
     }
 
     pub fn from_vec(inner: Vec<Constraint>) -> Constraints {
-        Self { inner: Rc::new(inner.into_iter().collect()), hash: Cell::new(None), shapes: None }
+        Self { inner: Rc::new(inner.into_iter().collect()), hash: Cell::new(None), shapes: None, scans: 0 }
     }
 
     pub fn len(&self) -> usize {
@@ -552,8 +560,20 @@ impl Constraints {
         // order, as the scan does, so the same partner is found (ripgrep's
         // flattened reads push thousands of disjuncts into one set: the scan
         // made that quadratic).
+        // A shared set is about to be copied (Rc::make_mut): don't copy its
+        // index along with it - rebuild one only if this copy keeps
+        // receiving pushes (most merges into a field push once or twice).
+        if self.shapes.is_some() && Rc::strong_count(&self.inner) > 1 {
+            self.shapes = None;
+            self.scans = 0;
+        }
         if new_constraint.shape != 0 {
-            if self.inner.len() >= SHAPE_INDEX_MIN {
+            let use_index = self.inner.len() >= SHAPE_INDEX_MIN
+                && (self.shapes.is_some() || self.scans >= SHAPE_INDEX_AFTER);
+            if !use_index && self.inner.len() >= SHAPE_INDEX_MIN {
+                self.scans += 1;
+            }
+            if use_index {
                 self.ensure_shapes();
                 loop {
                     let mut cands: Vec<usize> = self.shapes.as_ref().unwrap().get(&new_constraint.shape)
@@ -588,7 +608,7 @@ impl Constraints {
                     new_constraint = merged;
                     Rc::make_mut(&mut self.inner).shift_remove_index(i);
                 }
-                // removals made any index stale (none is built below the size)
+                // removals made any index stale
                 self.shapes = None;
             }
         }
@@ -836,8 +856,11 @@ pub struct NodeData {
     hash: u64,
     /// Hash of what merge_if_one_field_differs requires to be equal (ADT
     /// def, args, variant / closure def, args; the trait-object part's
-    /// likewise), 0 for values it never merges: a cheap first test.
+    /// for values it never merges: a cheap first test.
     shape: u64,
+    /// flatten_nested's result for this node (computed on first use; a node
+    /// is immutable, so its flattened set never changes).
+    flat: std::cell::OnceCell<Constraints>,
 }
 
 fn node_shape(toc: &Option<(TraitObjTy, TraitObjConstraint)>, cfc: &Option<RunningConstraint>) -> u64 {
@@ -884,7 +907,7 @@ fn intern(toc: Option<(TraitObjTy, TraitObjConstraint)>, cfc: Option<RunningCons
         hc_stats::bump(&hc_stats::INTERN_NEW, 1);
         bucket.retain(|w| w.strong_count() > 0);
         let shape = node_shape(&toc, &cfc);
-        let n = Rc::new(NodeData { toc, cfc, hash, shape });
+        let n = Rc::new(NodeData { toc, cfc, hash, shape, flat: std::cell::OnceCell::new() });
         bucket.push(Rc::downgrade(&n));
         if table.len() >= *purge_at {
             table.retain(|_, b| {
@@ -3208,55 +3231,34 @@ fn is_transparent_pointer(adtdef: &AdtDef) -> bool {
 /// Every value nested anywhere in `c`, `c` included (project_value's opaque
 /// reads; like Context::flatten_one, without the context).
 fn flatten_nested(c: &Constraint, out: &mut Constraints) {
-    if !hc_stats::on() {
-        flatten_nested_seen(c, out, &mut HashSet::new());
-        return;
-    }
-    // Diagnostics (VERIFOPT_HC_STATS): would caching each node's flattened
-    // set help? Calls on a root flattened before (still alive), whether
-    // `out` is empty then (a cached set could be taken whole), and the
-    // pushes such calls make, new ones (not already in `out`) separately.
-    thread_local! {
-        static ROOTS: RefCell<HashMap<usize, Weak<NodeData>>> = RefCell::new(HashMap::new());
-    }
-    let key = Rc::as_ptr(&c.node) as usize;
-    let repeat = ROOTS.with(|r| {
-        let mut r = r.borrow_mut();
-        let hit = r.get(&key).is_some_and(|w| w.upgrade().is_some_and(|n| Rc::ptr_eq(&n, &c.node)));
-        if !hit {
-            if r.len() >= 1 << 20 {
-                r.retain(|_, w| w.strong_count() > 0);
-            }
-            r.insert(key, Rc::downgrade(&c.node));
-        }
-        hit
+    // Every node's flattened set is computed once (the node is immutable)
+    // and reused: nearly every call is on a node flattened before (Morphic
+    // parse_json, ripgrep: 99.9% of calls), and the merging the walk triggers
+    // was most of ripgrep's time. With an empty `out` (22-61% of calls) the
+    // cached set is taken whole, otherwise appended. The node itself is then
+    // pushed with the call's provenance: the cached root carries an empty tag
+    // set, which that push replaces with the call's (Unknown stays Unknown).
+    // Same values as walking into `out` directly; the grouping of disjuncts
+    // can differ (appending the merged set pushes in another order), which
+    // the one-field merges keep lossless.
+    let hit = c.node.flat.get().is_some();
+    let flat = c.node.flat.get_or_init(|| {
+        let mut f = Constraints::new();
+        let root = Constraint { node: c.node.clone(), prov: TagProv::Tags(HashSet::new()) };
+        flatten_nested_seen(&root, &mut f, &mut HashSet::new());
+        f
     });
-    let empty = out.is_empty();
     hc_stats::bump(&hc_stats::FLATTEN_CALLS, 1);
-    if repeat {
+    if hit {
         hc_stats::bump(&hc_stats::FLATTEN_REPEAT, 1);
     }
-    if empty {
+    if out.is_empty() {
         hc_stats::bump(&hc_stats::FLATTEN_OUT_EMPTY, 1);
+        *out = flat.clone();
+    } else {
+        out.append(flat.clone());
     }
-    if repeat && empty {
-        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_EMPTY, 1);
-    }
-    let (p0, n0) = FLATTEN_WALK.with(|w| w.get());
-    flatten_nested_seen(c, out, &mut HashSet::new());
-    let (p1, n1) = FLATTEN_WALK.with(|w| w.get());
-    hc_stats::bump(&hc_stats::FLATTEN_PUSHES, p1 - p0);
-    hc_stats::bump(&hc_stats::FLATTEN_PUSHES_NEW, n1 - n0);
-    if repeat {
-        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_PUSHES, p1 - p0);
-        hc_stats::bump(&hc_stats::FLATTEN_REPEAT_PUSHES_NEW, n1 - n0);
-    }
-}
-
-thread_local! {
-    /// (pushes, pushes of a node not yet in the output) made by
-    /// flatten_nested_seen, for hc_stats.
-    static FLATTEN_WALK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    out.push(c.clone());
 }
 
 /// flatten_nested's walk. Values share interned nodes - a node reached on
@@ -3266,13 +3268,6 @@ thread_local! {
 /// the result is the same, the walk linear in distinct nodes instead of
 /// exponential in the nesting depth (ripgrep spent hours here).
 fn flatten_nested_seen(c: &Constraint, out: &mut Constraints, seen: &mut HashSet<*const NodeData>) {
-    if hc_stats::on() {
-        let new = !out.inner.contains(c);
-        FLATTEN_WALK.with(|w| {
-            let (p, n) = w.get();
-            w.set((p + 1, n + new as u64));
-        });
-    }
     out.push(c.clone());
     if !seen.insert(&**c as *const NodeData) {
         return;

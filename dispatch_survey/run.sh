@@ -47,3 +47,15 @@ echo "== 6. report"
 python3 "$HERE/report.py" "$D/crates/selection.csv" "$D/findings" "$D/report"
 python3 "$HERE/reasons.py" "$D/findings" "$D/report"
 echo "done: $D/report (summary.txt, crates.csv, samples/, intent_reasons.jsonl, dashboard/*.csv)"
+
+# Tier 3 (HISTORY=1): commit history of the repositories behind the crates.
+# Commit-only clones (~1.6 GB for ~1,200 repositories) into $D/history/clones;
+# network: the repositories' hosts, 2 at a time. Resumable.
+if [ -n "${HISTORY:-}" ]; then
+  echo "== 7. commit history"
+  mkdir -p "$D/history"
+  python3 "$HERE/history/repos.py" "$D/crates/selection.csv" "$D/report/intent_reasons.jsonl" "$D/history/repos.csv"
+  python3 "$HERE/history/mine.py" "$D/history/repos.csv" "$D/history/clones" "$D/history/commits.jsonl" --jobs 2
+  python3 "$HERE/history/history_report.py" "$D/history/commits.jsonl" "$D/history/report"
+  echo "done: $D/history/report (summary.txt, dashboard/*.csv)"
+fi

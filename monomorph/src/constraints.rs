@@ -288,7 +288,75 @@ pub fn unique_append<T: PartialEq>(vec: &mut Vec<T>, to_append: Vec<T>) {
 /// recursion the way it correctly does fragment get_animal's two
 /// distinct call sites.
 pub type CallContext = Vec<(Instance, GenericArgs, Span)>;
-pub type VOID = (Instance, GenericArgs, CallContext);
+
+/// A scope's content: its instance, generic args and call context.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct ScopeData(pub Instance, pub GenericArgs, pub CallContext);
+
+/// A scope, interned: each distinct (instance, generic args, call context)
+/// is allocated once and lives for the whole analysis, so a scope is a
+/// pointer to it - Copy, hashed and compared by address. Scopes key most of
+/// the analysis's maps (persistent ones copy their keys on every
+/// copy-on-write), and with the full tuple as the key, cloning (2 + 2k
+/// vectors), hashing and comparing them was most of ripgrep's time once
+/// values were interned. Reads go through Deref (`scope.0`, `.1`, `.2` as
+/// before); build one with `ScopeId::new`.
+#[derive(Clone, Copy)]
+pub struct ScopeId {
+    data: &'static ScopeData,
+}
+
+thread_local! {
+    static SCOPES: RefCell<HashMap<&'static ScopeData, ScopeId>> = RefCell::new(HashMap::new());
+}
+
+impl ScopeId {
+    pub fn new(instance: Instance, args: GenericArgs, ctx: CallContext) -> ScopeId {
+        let key = ScopeData(instance, args, ctx);
+        SCOPES.with(|t| {
+            if let Some(id) = t.borrow().get(&key) {
+                return *id;
+            }
+            let data: &'static ScopeData = Box::leak(Box::new(key));
+            let id = ScopeId { data };
+            t.borrow_mut().insert(data, id);
+            id
+        })
+    }
+
+    /// Distinct scopes interned so far (diagnostics).
+    pub fn count() -> usize {
+        SCOPES.with(|t| t.borrow().len())
+    }
+}
+
+impl std::ops::Deref for ScopeId {
+    type Target = ScopeData;
+    fn deref(&self) -> &ScopeData {
+        self.data
+    }
+}
+
+impl PartialEq for ScopeId {
+    fn eq(&self, o: &Self) -> bool {
+        std::ptr::eq(self.data, o.data)
+    }
+}
+impl Eq for ScopeId {}
+impl Hash for ScopeId {
+    fn hash<H: Hasher>(&self, s: &mut H) {
+        s.write_usize(self.data as *const ScopeData as usize);
+    }
+}
+
+impl std::fmt::Debug for ScopeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // as the tuple it replaced printed
+        f.debug_tuple("").field(&self.0).field(&self.1).field(&self.2).finish()
+    }
+}
+
+pub type VOID = ScopeId;
 
 /// Builds the CallContext for a new scope being entered from
 /// `caller_scope` via `call_site`, bounded to `k` entries. Prepends the
@@ -331,11 +399,11 @@ pub fn push_caller_context(caller_scope: &VOID, call_site: Span, k: usize) -> Ca
 /// once there's a concrete performance case motivating it rather than
 /// a theoretical one. Constructed only via `base_scope_id` below,
 /// never directly.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BaseScopeId(pub Instance, pub GenericArgs, pub CallContext);
+/// The same content as the scope itself (an interned ScopeId).
+pub type BaseScopeId = ScopeId;
 
 pub fn base_scope_id(scope: &VOID) -> BaseScopeId {
-    BaseScopeId(scope.0.clone(), scope.1.clone(), scope.2.clone())
+    *scope
 }
 
 /// The summary-cache family's own key shape, mirroring SummaryKey's
@@ -3504,7 +3572,7 @@ pub fn materialize_static<R>(f: impl FnOnce() -> R) -> R {
 pub fn static_scope(def: DefId) -> VOID {
     let instance = Instance::from(rustc_public::mir::mono::StaticDef(def));
     STATIC_SCOPES.with(|s| s.borrow_mut().insert(instance, def));
-    (instance, GenericArgs(Vec::new()), Vec::new())
+    ScopeId::new(instance, GenericArgs(Vec::new()), Vec::new())
 }
 
 /// The static whose synthetic scope `scope` is, if it is one.

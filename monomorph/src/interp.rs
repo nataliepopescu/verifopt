@@ -27,6 +27,7 @@ use log::{debug, error, warn};
 use crate::Context;
 use crate::common::{log_call_stack, log_scope};
 use crate::constraints::{
+    ScopeId,
     ADTFields, ArgSet, BaseScopeId, Constraint, ConstraintStore, Constraints, EnclosingScopes,
     Location, MapKey, MapValue, MemoKey, RunningConstraint, SummaryKey, TagProv,
     TraitObjConstraint, TraitObjTy, VOID, base_scope_id, hash_val, memoize_by_rc,
@@ -794,7 +795,7 @@ impl<'a> InterpPass<'a> {
     ) -> Result<Option<Constraints>, Error> {
         *self.main_ctxt_ptr.borrow_mut() = Some(ctxt as *const Context as usize);
 
-        let start_scope = (start_instance, GenericArgs(vec![]), Vec::new());
+        let start_scope = ScopeId::new(start_instance, GenericArgs(vec![]), Vec::new());
         let mut call_stack = vec![start_scope.clone()];
 
         self.key_stack
@@ -829,7 +830,7 @@ impl<'a> InterpPass<'a> {
         );
 
         for root in extra_roots {
-            let scope = (*root, GenericArgs(vec![]), Vec::new());
+            let scope = ScopeId::new(*root, GenericArgs(vec![]), Vec::new());
             let body = self.get_body(&scope);
             let mut cstore = ConstraintStore::new();
             for (i, decl) in body.arg_locals().iter().enumerate() {
@@ -1089,7 +1090,7 @@ impl<'a> InterpPass<'a> {
                 MapValue::Store(store, _) => Some(store),
                 MapValue::Constraints(_) => None,
             });
-            let scope: VOID = (base.0.clone(), base.1.clone(), base.2.clone());
+            let scope: VOID = *base;
             if !scope.0.has_body() {
                 continue;
             }
@@ -2547,7 +2548,7 @@ impl<'a> InterpPass<'a> {
             let instance = Instance::resolve_closure(cdef, &genargs, closure_kind).unwrap();
             let new_scope = find_active_recursive_scope(call_stack, &instance, genargs)
                 .unwrap_or_else(|| {
-                    (
+                    ScopeId::new(
                         instance,
                         genargs.clone(),
                         push_caller_context(cur_scope, term_span.clone(), self.call_context_k),
@@ -2793,7 +2794,7 @@ impl<'a> InterpPass<'a> {
 
         let new_scope = find_active_recursive_scope(call_stack, &instance, genargs)
             .unwrap_or_else(|| {
-                (
+                ScopeId::new(
                     instance.clone(),
                     genargs.clone(),
                     push_caller_context(cur_scope, term_span.clone(), self.call_context_k),
@@ -5838,7 +5839,7 @@ impl<'a> InterpPass<'a> {
                     }
                     let callee_scope = find_active_recursive_scope(call_stack, &instance, &genargs)
                         .unwrap_or_else(|| {
-                            (
+                            ScopeId::new(
                                 instance.clone(),
                                 genargs.clone(),
                                 push_caller_context(cur_scope, term_span.clone(), self.call_context_k),

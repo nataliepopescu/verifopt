@@ -12,7 +12,6 @@ use rustc_public::ty::{
 
 use crate::merge::merge_mapvals;
 use crate::sig_collect::SigVal;
-use crate::wto::BBDeps;
 
 use log::{debug, warn};
 use std::io::Write;
@@ -1933,15 +1932,13 @@ pub fn summary_key(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Context {
     pub cstore: ConstraintStore,
-    pub wtos: ImHashMap<VOID, BBDeps>,
     pub bb_written_places: HashMap<VOID, HashSet<Place>>,
 }
 
 impl Context {
-    pub fn new(cstore: ConstraintStore, wtos: ImHashMap<VOID, BBDeps>) -> Context {
+    pub fn new(cstore: ConstraintStore) -> Context {
         Self {
             cstore,
-            wtos,
             bb_written_places: HashMap::new(),
         }
     }
@@ -1949,17 +1946,8 @@ impl Context {
     pub fn empty() -> Context {
         Self {
             cstore: ConstraintStore::new(),
-            wtos: ImHashMap::default(),
             bb_written_places: HashMap::new(),
         }
-    }
-
-    pub fn get_wto(&self, scope: &VOID) -> Option<&BBDeps> {
-        self.wtos.get(scope)
-    }
-
-    pub fn set_wto(&mut self, scope: &VOID, bbdeps: &BBDeps) {
-        self.wtos.insert(scope.clone(), bbdeps.clone());
     }
 
     pub fn set_scoped_constraints(

@@ -118,7 +118,6 @@ pub(crate) enum TimingCat {
     TermMergeConstraintsAppend,
     TermMergeConstraintsWiden,
     TermMergeRefsUnion,
-    TermMergeWtosUnion,
     TermMergeContextsSetup,
     TermMergeNewContext,
     ConvertOp,

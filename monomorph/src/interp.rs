@@ -391,7 +391,6 @@ pub struct InterpPass<'a> {
     /// A stack: one frame per direct/indirect call being dispatched, so
     /// nested calls (and a virtual call's other candidates) don't mix theirs.
     pub pending_return_aliases: RefCell<Vec<Vec<crate::write_log::ReturnAlias>>>,
-    pub wtos_merge_conflicts: RefCell<ImHashSet<VOID>>,
     pub refs_merge_conflicts: RefCell<ImHashSet<VOID>>,
 
     /// Result, the callee's epoch, and what the call wrote into memory its
@@ -558,7 +557,6 @@ impl<'a> InterpPass<'a> {
             incomplete: ImHashSet::new().into(),
             return_walks: HashMap::new().into(),
             pending_return_aliases: Vec::new().into(),
-            wtos_merge_conflicts: ImHashSet::new().into(),
             refs_merge_conflicts: ImHashSet::new().into(),
             exact_memo: HashMap::new().into(),
             virtual_call_memo: HashMap::new().into(),
@@ -1183,40 +1181,13 @@ impl<'a> InterpPass<'a> {
 
         self.check_call_stack(call_stack, cur_scope);
 
-        let mut bb_deps;
-        if let Some(mem_bb_deps) = ctxt.get_wto(cur_scope) {
-            bb_deps = mem_bb_deps.clone();
-            if bb_deps.has_ret && bb_deps.ordering.is_empty() {
-                if self.wtos_merge_conflicts.borrow().contains(cur_scope) {
-                    debug!(
-                        "POTENTIAL SOUNDNESS GAP: re-entering scope {:?} with an already-empty \
-                         wtos ordering, but this scope's wtos entry survived a union() collision \
-                         (see wtos_merge_conflicts) - the discarded side's own body-level \
-                         derivation may never get re-run against the now-merged cmap",
-                        cur_scope.0.name()
-                    );
-                }
-            }
-            // Gate on whether there's anything left to walk, not on
-            // whether the function has a Return terminator. Block-level
-            // filtering already excludes Unreachable/Resume/Abort blocks
-            // (see BBDeps::new) — a function whose *entire* body is
-            // panic/abort paths correctly ends up with an empty ordering
-            // here. But a function that does substantial real work and
-            // only diverges at the very end (e.g. an embedded kernel's
-            // `main`, which never returns because it ends in an infinite
-            // scheduler loop or a `-> !` call) still has real blocks left
-            // in `ordering` and should still be walked — gating on
-            // `has_ret` alone was skipping those entirely.
-            if bb_deps.ordering.is_empty() {
-                return self.finish_frame(ctxt, call_stack, cur_scope, None);
-            }
-        } else {
-            bb_deps = self.new_bb_deps(cur_scope, body);
-            if bb_deps.ordering.is_empty() {
-                return self.finish_frame(ctxt, call_stack, cur_scope, None);
-            }
-            ctxt.set_wto(cur_scope, &bb_deps);
+        // Every scope of an instance walks its own copy of the instance's
+        // template (new_bb_deps). Contexts used to carry a scope -> template
+        // map as well, unioned at every dispatch join: it only ever held the
+        // same template per key, and merging it was 40-50% of ripgrep's time.
+        let mut bb_deps = self.new_bb_deps(cur_scope, body);
+        if bb_deps.ordering.is_empty() {
+            return self.finish_frame(ctxt, call_stack, cur_scope, None);
         }
 
         let mut last_res = None;
@@ -5957,10 +5928,8 @@ impl<'a> InterpPass<'a> {
 
                             let _timing_guard =
                                 self.timing_span(TimingCat::TermSimulateRealCall, cur_scope);
-                            let base_wtos_len = ctxt.wtos.len();
                             let base_refs_len = ctxt.cstore.refs.len();
                             // O(1) clone; snapshot for the ptr_eq check below.
-                            let wtos_snapshot = ctxt.wtos.clone();
                             let refs_snapshot = ctxt.cstore.refs.clone();
                             let mut ctxt_clone = ctxt.clone();
                             // Record which scopes this candidate writes, so
@@ -6000,12 +5969,11 @@ impl<'a> InterpPass<'a> {
                                 // filtered receiver (filter_receiver).
                                 (!is_closure && len > 1).then(|| &cs[0]),
                             )?);
-                            // ptr_eq, not ==: set_wto/add_ref are the only
-                            // mutation sites for wtos/refs, and both only
-                            // fire on genuinely new info, so an untouched
+                            // ptr_eq, not ==: add_ref is the only mutation
+                            // site for refs, and it only fires on genuinely
+                            // new info, so an untouched
                             // map stays the same allocation - O(1), sound,
                             // false negatives just fall back to union().
-                            let wtos_unchanged = ctxt_clone.wtos.ptr_eq(&wtos_snapshot);
                             let refs_unchanged = ctxt_clone.cstore.refs.ptr_eq(&refs_snapshot);
                             touched_scopes.push((
                                 callee_scope.clone(),
@@ -6031,9 +5999,7 @@ impl<'a> InterpPass<'a> {
                                     self.merge_contexts_timed(
                                         cur_scope,
                                         vec,
-                                        Some(base_wtos_len),
                                         Some(base_refs_len),
-                                        Some(wtos_unchanged),
                                         Some(refs_unchanged),
                                     )?
                                     .unwrap()
@@ -6146,30 +6112,13 @@ impl<'a> InterpPass<'a> {
         result
     }
 
-    /// Instrumented equivalent of `Vec<Context>::merge()`
-    /// Counts how many keys `a` and `b` have in common, iterating whichever
-    /// is smaller. Used purely for diagnostics (see the `MERGE_OVERLAP_STATS`
-    /// log lines below) - this is *not* free (O(min(len)) lookups into the
-    /// other map), so it's a real, temporary addition to the run's cost
-    /// while this specific investigation is ongoing, not something to
-    /// leave on permanently.
-    fn count_shared_keys<K, V>(a: &ImHashMap<K, V>, b: &ImHashMap<K, V>) -> usize
-    where
-        K: std::hash::Hash + Eq + Clone,
-        V: Clone,
-    {
-        let (smaller, larger) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-        smaller.keys().filter(|k| larger.contains_key(k)).count()
-    }
-
     /// Keys present in both `a` and `b` whose values genuinely differ
     /// (`PartialEq`, not just present). Used specifically to detect a
     /// real `union()` collision - not just "this key exists on both
-    /// sides" (which `count_shared_keys` already covers and is the
-    /// overwhelmingly common, harmless case per the earlier overlap
-    /// investigation), but "the two sides disagreed about what this key
+    /// sides" (the overwhelmingly common, harmless case per the earlier
+    /// overlap investigation), but "the two sides disagreed about what this key
     /// maps to, and `union()` is about to arbitrarily keep one and
-    /// discard the other." See `wtos_merge_conflicts`.
+    /// discard the other."
     fn find_conflicting_keys<K, V>(a: &ImHashMap<K, V>, b: &ImHashMap<K, V>) -> Vec<K>
     where
         K: std::hash::Hash + Eq + Clone,
@@ -6185,29 +6134,17 @@ impl<'a> InterpPass<'a> {
             .collect()
     }
 
+    /// Instrumented equivalent of `Vec<Context>::merge()`.
     fn merge_contexts_timed(
         &self,
         scope: &VOID,
         contexts: Vec<Context>,
-        // The shared-ancestor `wtos` size for the *last* context in
-        // `contexts` (the only caller passes exactly 2, so this
-        // corresponds 1:1 to the single wtos-union iteration below) - see
-        // where this gets computed in `simulate_static_calls`, right
-        // before that context's own clone is taken. `None` when the
-        // caller has no meaningful ancestor to report (e.g. the final
-        // top-level merge in `merge_results_and_ret`'s caller).
-        rhs_base_wtos_len: Option<usize>,
-        // Same idea, for `refs` (threaded through to `merge_cstores_timed`).
+        // The shared-ancestor `refs` size for the *last* context in
+        // `contexts` (threaded through to `merge_cstores_timed`); `None`
+        // when the caller has no meaningful ancestor to report.
         rhs_base_refs_len: Option<usize>,
-        // `Some(true)` when a full equality check (not just a size
-        // comparison) confirmed this candidate's `wtos` is identical to
-        // what it started from before its own simulation ran - see
-        // `simulate_static_calls`. When true, the union() below is
-        // skipped entirely: the accumulator is already a strict superset
-        // (union() only ever adds keys), so there's nothing this
-        // candidate could contribute that isn't already reflected.
-        rhs_wtos_unchanged: Option<bool>,
-        // Same idea, for `refs` (threaded through to `merge_cstores_timed`).
+        // `Some(true)` when this candidate's `refs` is provably the one it
+        // started from (see `merge_cstores_timed`).
         rhs_refs_unchanged: Option<bool>,
     ) -> Result<Option<Context>, Error> {
         let _timing_guard = self.timing_span(TimingCat::TermMergeContextsSetup, scope);
@@ -6221,19 +6158,11 @@ impl<'a> InterpPass<'a> {
         }
         drop(_timing_guard);
 
-        // Splitting each `Context` into its two fields, by move, instead of
-        // cloning `.cstore`/`.wtos` off a borrowed slice - see
-        // `merge_cstores_timed` and the `wtos` union loop below for why this
-        // matters: whichever side arrives here uniquely owned (refcount 1)
-        // lets `im::HashMap`'s copy-on-write `insert`/`entry` skip the
-        // forced-copy path entirely, rather than just deferring that same
-        // cost from this "clone" step into the very next "union" step.
-        let mut cstores = Vec::with_capacity(contexts.len());
-        let mut wtos_list = Vec::with_capacity(contexts.len());
-        for ctxt in contexts.into_iter() {
-            cstores.push(ctxt.cstore);
-            wtos_list.push(ctxt.wtos);
-        }
+        // Taking each `Context`'s store by move, instead of cloning it off a
+        // borrowed slice: whichever side arrives here uniquely owned
+        // (refcount 1) lets `im::HashMap`'s copy-on-write `insert`/`entry`
+        // skip the forced-copy path (see `merge_cstores_timed`).
+        let cstores: Vec<_> = contexts.into_iter().map(|ctxt| ctxt.cstore).collect();
 
         let _timing_guard = self.timing_span(TimingCat::TermMergeCstoresMerge, scope);
         let stats_start = merge_stats_interval().map(|_| std::time::Instant::now());
@@ -6249,84 +6178,8 @@ impl<'a> InterpPass<'a> {
         }
         drop(_timing_guard);
 
-        let mut wtos_iter = wtos_list.into_iter();
-        // Moved, not cloned - this used to be `contexts[0].wtos.clone()`.
-        let mut m_wtos = wtos_iter.next().unwrap();
-
-        let _timing_guard = self.timing_span(TimingCat::TermMergeWtosUnion, scope);
-        for wtos in wtos_iter {
-            if rhs_wtos_unchanged == Some(true) {
-                // Verified unchanged (full equality, not just size) at
-                // the point this candidate's simulation finished - skip
-                // the union entirely, `m_wtos` already reflects
-                // everything `wtos` has to contribute. Nothing to log:
-                // there's no overlap/conflict question to ask about a
-                // side that's provably identical to a subset of the
-                // accumulator.
-                continue;
-            }
-
-            let shared = Self::count_shared_keys(&m_wtos, &wtos);
-            let ptr_identical = m_wtos.ptr_eq(&wtos);
-            let rhs_len = wtos.len();
-            let new_entries = rhs_base_wtos_len.map(|base| rhs_len.saturating_sub(base));
-            debug!(
-                "MERGE_OVERLAP_STATS kind=wtos bb_visit={} lhs_len={} rhs_len={} shared={} ptr_identical={} rhs_base_len={} rhs_new_entries={}",
-                *self.bb_visit_count.borrow(),
-                m_wtos.len(),
-                rhs_len,
-                shared,
-                ptr_identical,
-                rhs_base_wtos_len
-                    .map(|b| b.to_string())
-                    .unwrap_or_else(|| "n/a".to_string()),
-                new_entries
-                    .map(|n| n.to_string())
-                    .unwrap_or_else(|| "n/a".to_string()),
-            );
-
-            // Diagnostic-only: same O(min(len)) cost caveat as
-            // `count_shared_keys` above. Records which scopes' `wtos`
-            // entries are *actually* about to have one side's progress
-            // discarded by the `union()` below (not just "present on both
-            // sides," which per the earlier overlap investigation is the
-            // overwhelmingly common, harmless case) - see `visit_body`
-            // for where this gets checked against the specific pattern
-            // that could plausibly cause silent under-processing.
-            //
-            // Mirrors `REFS MERGE CONFLICT` below exactly - MERGE_OVERLAP_STATS
-            // above only reports *shared* keys, which per that same overlap
-            // investigation are overwhelmingly harmless (identical values on
-            // both sides); this reports specifically the subset where the
-            // values actually disagree, which is what `union()` silently
-            // discards one side of.
-            let wtos_conflicts = Self::find_conflicting_keys(&m_wtos, &wtos);
-            if !wtos_conflicts.is_empty() {
-                let detailed: Vec<_> = wtos_conflicts
-                    .iter()
-                    .map(|k| (k, m_wtos.get(k), wtos.get(k)))
-                    .collect();
-                panic!(
-                    "WTOS MERGE CONFLICT: bb_visit={} {} scope(s) had disagreeing BBDeps - \
-                     union() would silently discard one side's traversal state.\n\
-                     (scope, existing_BBDeps_kept, incoming_BBDeps_discarded): {:#?}",
-                    *self.bb_visit_count.borrow(),
-                    wtos_conflicts.len(),
-                    detailed
-                );
-            }
-            for conflicting_scope in wtos_conflicts {
-                self.wtos_merge_conflicts
-                    .borrow_mut()
-                    .insert(conflicting_scope);
-            }
-
-            m_wtos = m_wtos.union(wtos);
-        }
-        drop(_timing_guard);
-
         let _timing_guard = self.timing_span(TimingCat::TermMergeNewContext, scope);
-        let c = Context::new(m_cstores, m_wtos);
+        let c = Context::new(m_cstores);
         drop(_timing_guard);
 
         Ok(Some(c))
@@ -6378,9 +6231,8 @@ impl<'a> InterpPass<'a> {
         _rhs_base_refs_len: Option<usize>,
         // `Some(true)` when a full equality check confirmed this
         // candidate's `refs` is identical to what it started from before
-        // its own simulation ran - see `simulate_static_calls` and the
-        // matching `rhs_wtos_unchanged` parameter on
-        // `merge_contexts_timed`. When true, the `refs` union below is
+        // its own simulation ran - see `simulate_static_calls`. When true,
+        // the `refs` union below is
         // skipped (the per-key `cmap` merge still happens - that's a
         // separate concern from `refs`).
         rhs_refs_unchanged: Option<bool>,
@@ -6512,7 +6364,7 @@ impl<'a> InterpPass<'a> {
             //    new_entries.map(|n| n.to_string()).unwrap_or_else(|| "n/a".to_string()),
             //);
 
-            // Same idea as the `wtos` conflict tracking above, but also
+            // Conflicts are
             // logged immediately here (not just recorded for a later
             // read-side check) since `resolve_ref`/`resolve_mut_ref` can't
             // conveniently check `refs_merge_conflicts` themselves - see

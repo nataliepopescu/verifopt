@@ -2133,53 +2133,18 @@ impl Context {
         })
     }
 
+    /// `constraint` and every value nested anywhere in it: flatten_nested,
+    /// whose per-node cache (and DAG-aware walk) this shares. The recursive
+    /// walk this replaced re-descended into every shared sub-value on every
+    /// call - with scope ids, most of ripgrep's time was merging under it.
     fn flatten_one(
         &self,
         constraint: &Constraint,
-        scope: &VOID,
-        timing: Option<&InterpPass>,
+        _scope: &VOID,
+        _timing: Option<&InterpPass>,
     ) -> Constraints {
         let mut out = Constraints::new();
-
-        // The constraint itself is always part of the union
-        out.push(constraint.clone());
-
-        match &constraint.cfc {
-            Some(RunningConstraint::Adt(_, _, _, fields))
-            | Some(RunningConstraint::Closure(_, _, fields)) => {
-                for (_key, field_constraints) in fields {
-                    let res = self.flatten_all(field_constraints, scope, timing);
-                    let _g = timing.map(|p| p.timing_span(TimingCat::FlattenOneAppend, scope));
-                    out.append(res);
-                }
-            }
-            Some(RunningConstraint::Tuple(inner)) => {
-                for elem_constraints in inner {
-                    let res = self.flatten_all(elem_constraints, scope, timing);
-                    let _g = timing.map(|p| p.timing_span(TimingCat::FlattenOneAppend, scope));
-                    out.append(res);
-                }
-            }
-            Some(RunningConstraint::Ptr(box inner)) => {
-                let res = self.flatten_one(inner, scope, timing);
-                let _g = timing.map(|p| p.timing_span(TimingCat::FlattenOneAppend, scope));
-                out.append(res);
-            }
-            Some(RunningConstraint::List(box inner)) => {
-                let res = self.flatten_one(inner, scope, timing);
-                let _g = timing.map(|p| p.timing_span(TimingCat::FlattenOneAppend, scope));
-                out.append(res);
-            }
-            Some(RunningConstraint::Idk(box inner_cs)) => {
-                let res = self.flatten_all(inner_cs, scope, timing);
-                let _g = timing.map(|p| p.timing_span(TimingCat::FlattenOneAppend, scope));
-                out.append(res);
-            }
-            // Scalar/Float/Dynamic/FnDef/FnPtr: no further
-            // structure to descend into
-            _ => {}
-        }
-
+        flatten_nested(constraint, &mut out);
         out
     }
 

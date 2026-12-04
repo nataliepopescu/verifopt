@@ -178,7 +178,6 @@ pub(crate) enum TimingCat {
     FlattenAll,
     FlattenOne,
     FlattenAllAppend,
-    FlattenOneAppend,
     StepFieldOneAdt,
     StepFieldOneTuple,
     StepFieldOnePtr,

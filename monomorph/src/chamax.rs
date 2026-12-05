@@ -440,7 +440,12 @@ pub fn compiled_instances<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mon
     for krate in rustc_public::external_crates() {
         // Proc-macro crates (and any other whose item list can't be read
         // from metadata) panic in the decoder: none of their code runs in
-        // the program anyway.
+        // the program anyway. Crates used only for their macros are skipped
+        // up front: for some (hubris's), formatting the decoder's bug!
+        // message panics again, and a double panic aborts the compiler.
+        if tcx.dep_kind(rustc_internal::internal(tcx, krate.id)).macros_only() {
+            continue;
+        }
         let Ok(fn_defs) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| krate.fn_defs())) else {
             continue;
         };
@@ -473,8 +478,14 @@ pub fn compiled_instances<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mon
 fn manifest_dispatchers<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mono::Instance> {
     let mut program: HashSet<u64> = HashSet::new();
     program.insert(tcx.stable_crate_id(LOCAL_CRATE).as_u64());
+    // Crates used only for their macros (proc-macro and other host crates,
+    // whose manifests land in the same directory) aren't part of the
+    // program: their functions can't be queried from it (generics_of
+    // panics in the decoder, and formatting that panic panics again).
     for &cnum in tcx.crates(()) {
-        program.insert(tcx.stable_crate_id(cnum).as_u64());
+        if !tcx.dep_kind(cnum).macros_only() {
+            program.insert(tcx.stable_crate_id(cnum).as_u64());
+        }
     }
     let mut seen: HashSet<rustc_middle::ty::Instance<'tcx>> = HashSet::new();
     let mut out = Vec::new();
@@ -490,6 +501,9 @@ fn manifest_dispatchers<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mono:
         for (function, args) in manifest.dispatchers {
             let Some(args) = args else { continue };
             let Some(did) = rustc_verifopt::def_id_from_hash(tcx, function) else { continue };
+            if !did.is_local() && tcx.dep_kind(did.krate).macros_only() {
+                continue;
+            }
             let Some(args) = args
                 .iter()
                 .map(|h| rustc_verifopt::arg_from_hash(tcx, *h, &shapes))

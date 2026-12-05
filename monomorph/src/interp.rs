@@ -1806,6 +1806,21 @@ impl<'a> InterpPass<'a> {
             let _g = self.timing_span(TimingCat::LiftTraitobjtysHashVal, cur_scope);
             hash_val(maybe_trait_destty)
         };
+        // Nothing to lift: the input itself, not cached - an entry whose
+        // result is its own key would keep the key alive, so memoize_by_rc
+        // could never drop it (ripgrep: 21 GB in under an hour).
+        let gains_one = old_constraints.inner.iter().any(|c| {
+            c.toc.is_none() && self.converter.get_traitobj(maybe_trait_destty, c).is_some()
+        });
+        let changes_one = gains_one
+            || old_constraints.inner.iter().any(|c| {
+                c.toc.as_ref().is_some_and(|existing| {
+                    self.converter.get_traitobj(maybe_trait_destty, c).is_some_and(|new| *existing != new)
+                })
+            });
+        if !changes_one {
+            return old_constraints;
+        }
         LIFT_TRAITOBJTYS_CACHE.with(|cache| {
             memoize_by_rc(cache, &old_constraints, extra_key, || {
                 let _g = self.timing_span(TimingCat::LiftTraitobjtysUncached, cur_scope);
@@ -1820,6 +1835,14 @@ impl<'a> InterpPass<'a> {
         old_constraints: &Constraints,
         cur_scope: &VOID,
     ) -> Constraints {
+        // Disjuncts only gain a trait-object constraint here, which can't
+        // make two of them mergeable that weren't (the same one added to
+        // both keeps their differences, one added to only one changes its
+        // shape): the result keeps the input's disjuncts as they are
+        // (push_distinct). Re-merging the whole set by push compacted every
+        // set that wasn't already (flattened reads), at the cost of hours on
+        // ripgrep's largest values. (A set where none gains one never gets
+        // here, see lift_traitobjtys.)
         let mut constraints = Constraints::new();
         for constraint in old_constraints.inner.iter() {
             let constraint = constraint.clone();
@@ -1832,7 +1855,7 @@ impl<'a> InterpPass<'a> {
                     None => {
                         let _g =
                             self.timing_span(TimingCat::LiftTraitobjtysUncachedPush1, cur_scope);
-                        constraints.push(Constraint::new(toc, constraint.cfc.clone()).with_prov(constraint.prov.clone()));
+                        constraints.push_distinct(Constraint::new(toc, constraint.cfc.clone()).with_prov(constraint.prov.clone()));
                     }
                     Some(existing_toc) => {
                         if *existing_toc != toc.unwrap() {
@@ -1840,13 +1863,13 @@ impl<'a> InterpPass<'a> {
                         } else {
                             let _g = self
                                 .timing_span(TimingCat::LiftTraitobjtysUncachedPush2, cur_scope);
-                            constraints.push(constraint);
+                            constraints.push_distinct(constraint);
                         }
                     }
                 },
                 None => {
                     let _g = self.timing_span(TimingCat::LiftTraitobjtysUncachedPush3, cur_scope);
-                    constraints.push(constraint);
+                    constraints.push_distinct(constraint);
                 }
             }
         }

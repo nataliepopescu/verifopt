@@ -706,6 +706,49 @@ impl Constraints {
         }
     }
 
+    /// `push` without the one-field merging: an identical disjunct joins the
+    /// provenance, anything else goes in as is. For sets of every value
+    /// nested in another (flatten_nested), where merging A(x) and A(y) into
+    /// A({x, y}) says nothing the set doesn't already say with x and y as
+    /// members, and costs a cascade of merges and set copies: one
+    /// flattened read of a large value ran for hours in ripgrep.
+    pub fn push_distinct(&mut self, new_constraint: Constraint) {
+        if let Some(existing) = self.inner.get(&new_constraint) {
+            if !existing.prov.covers(&new_constraint.prov) {
+                let mut merged = existing.clone();
+                merged.prov.join(&new_constraint.prov);
+                Rc::make_mut(&mut self.inner).replace(merged);
+            }
+            return;
+        }
+        // as in push: don't copy a shared set's index along with it
+        if self.shapes.is_some() && Rc::strong_count(&self.inner) > 1 {
+            self.shapes = None;
+            self.scans = 0;
+        }
+        if new_constraint.shape != 0
+            && let Some(idx) = self.shapes.as_mut()
+        {
+            Rc::make_mut(idx).entry(new_constraint.shape).or_default().push(new_constraint.clone());
+        }
+        Rc::make_mut(&mut self.inner).insert(new_constraint);
+        self.hash.set(None);
+    }
+
+    /// `append` through `push_distinct` (see there).
+    pub fn append_distinct(&mut self, new_constraints: Constraints) {
+        if Rc::ptr_eq(&self.inner, &new_constraints.inner) {
+            return;
+        }
+        if self.inner.is_empty() {
+            *self = new_constraints;
+            return;
+        }
+        for c in new_constraints.inner.iter() {
+            self.push_distinct(c.clone());
+        }
+    }
+
     pub fn append(&mut self, new_constraints: Constraints) {
         hc_stats::bump(&hc_stats::APPEND_CALLS, 1);
         // x ∪ x = x (e.g. merging a value both sides left unchanged).
@@ -2113,7 +2156,7 @@ impl Context {
                     drop(_g1);
 
                     let _g2 = timing.map(|p| p.timing_span(TimingCat::FlattenAllAppend, scope));
-                    out.append(flat);
+                    out.append_distinct(flat);
                     drop(_g2);
                 }
                 out
@@ -3259,9 +3302,8 @@ fn flatten_nested(c: &Constraint, out: &mut Constraints) {
     // cached set is taken whole, otherwise appended. The node itself is then
     // pushed with the call's provenance: the cached root carries an empty tag
     // set, which that push replaces with the call's (Unknown stays Unknown).
-    // Same values as walking into `out` directly; the grouping of disjuncts
-    // can differ (appending the merged set pushes in another order), which
-    // the one-field merges keep lossless.
+    // The set is built, and added to `out`, without one-field merges
+    // (push_distinct): every nested value is a member anyway.
     let hit = c.node.flat.get().is_some();
     let flat = c.node.flat.get_or_init(|| {
         let mut f = Constraints::new();
@@ -3277,9 +3319,9 @@ fn flatten_nested(c: &Constraint, out: &mut Constraints) {
         hc_stats::bump(&hc_stats::FLATTEN_OUT_EMPTY, 1);
         *out = flat.clone();
     } else {
-        out.append(flat.clone());
+        out.append_distinct(flat.clone());
     }
-    out.push(c.clone());
+    out.push_distinct(c.clone());
 }
 
 /// flatten_nested's walk. Values share interned nodes - a node reached on
@@ -3289,7 +3331,7 @@ fn flatten_nested(c: &Constraint, out: &mut Constraints) {
 /// the result is the same, the walk linear in distinct nodes instead of
 /// exponential in the nesting depth (ripgrep spent hours here).
 fn flatten_nested_seen(c: &Constraint, out: &mut Constraints, seen: &mut HashSet<*const NodeData>) {
-    out.push(c.clone());
+    out.push_distinct(c.clone());
     if !seen.insert(&**c as *const NodeData) {
         return;
     }

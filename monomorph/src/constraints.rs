@@ -121,6 +121,52 @@ fn differing_field(a: &ADTFields, b: &ADTFields) -> Option<Option<usize>> {
     Some(found)
 }
 
+fn cfc_fields(c: &Option<RunningConstraint>) -> Option<&ADTFields> {
+    match c {
+        Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) => Some(f),
+        _ => None,
+    }
+}
+
+fn toc_fields(t: &TraitObjConstraint) -> &ADTFields {
+    match t {
+        TraitObjConstraint::Adt(_, _, _, f) | TraitObjConstraint::Closure(_, _, f) => f,
+    }
+}
+
+/// Whether `a` and `b` are the same ADT (def, generic args, variant) or
+/// closure (def, generic args) with the same trait-object type and kind if
+/// any - everything a one-field merge requires equal besides the fields
+/// (NodeData::shape is its hash).
+fn same_merge_shape(a: &Constraint, b: &Constraint) -> bool {
+    let same_cfc_shape = match (&a.cfc, &b.cfc) {
+        (Some(RunningConstraint::Adt(d1, g1, v1, _)), Some(RunningConstraint::Adt(d2, g2, v2, _))) => {
+            d1 == d2 && v1 == v2 && g1 == g2
+        }
+        (Some(RunningConstraint::Closure(d1, g1, _)), Some(RunningConstraint::Closure(d2, g2, _))) => {
+            d1 == d2 && g1 == g2
+        }
+        _ => false,
+    };
+    same_cfc_shape
+        && match (&a.toc, &b.toc) {
+            (None, None) => true,
+            (Some((t1, c1)), Some((t2, c2))) => {
+                t1 == t2
+                    && match (c1, c2) {
+                        (TraitObjConstraint::Adt(d1, g1, v1, _), TraitObjConstraint::Adt(d2, g2, v2, _)) => {
+                            d1 == d2 && v1 == v2 && g1 == g2
+                        }
+                        (TraitObjConstraint::Closure(d1, g1, _), TraitObjConstraint::Closure(d2, g2, _)) => {
+                            d1 == d2 && g1 == g2
+                        }
+                        _ => false,
+                    }
+            }
+            _ => false,
+        }
+}
+
 /// If `a` and `b` are the same ADT (def, generic args, variant) or closure
 /// (def, generic args), with the same trait-object type if any, and differ
 /// in at most one field / capture position (counting cfc and toc fields
@@ -135,46 +181,7 @@ fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constrai
     if a.shape == 0 || a.shape != b.shape {
         return None;
     }
-    fn cfc_fields(c: &Option<RunningConstraint>) -> Option<&ADTFields> {
-        match c {
-            Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) => Some(f),
-            _ => None,
-        }
-    }
-    fn toc_fields(t: &TraitObjConstraint) -> &ADTFields {
-        match t {
-            TraitObjConstraint::Adt(_, _, _, f) | TraitObjConstraint::Closure(_, _, f) => f,
-        }
-    }
-    let same_cfc_shape = match (&a.cfc, &b.cfc) {
-        (Some(RunningConstraint::Adt(d1, g1, v1, _)), Some(RunningConstraint::Adt(d2, g2, v2, _))) => {
-            d1 == d2 && v1 == v2 && g1 == g2
-        }
-        (Some(RunningConstraint::Closure(d1, g1, _)), Some(RunningConstraint::Closure(d2, g2, _))) => {
-            d1 == d2 && g1 == g2
-        }
-        _ => false,
-    };
-    if !same_cfc_shape {
-        return None;
-    }
-    let same_toc_shape = match (&a.toc, &b.toc) {
-        (None, None) => true,
-        (Some((t1, c1)), Some((t2, c2))) => {
-            t1 == t2
-                && match (c1, c2) {
-                    (TraitObjConstraint::Adt(d1, g1, v1, _), TraitObjConstraint::Adt(d2, g2, v2, _)) => {
-                        d1 == d2 && v1 == v2 && g1 == g2
-                    }
-                    (TraitObjConstraint::Closure(d1, g1, _), TraitObjConstraint::Closure(d2, g2, _)) => {
-                        d1 == d2 && g1 == g2
-                    }
-                    _ => false,
-                }
-        }
-        _ => false,
-    };
-    if !same_toc_shape {
+    if !same_merge_shape(a, b) {
         return None;
     }
     let cfc_diff = differing_field(cfc_fields(&a.cfc)?, cfc_fields(&b.cfc)?)?;
@@ -229,6 +236,161 @@ fn merge_if_one_field_differs(a: &Constraint, b: &Constraint) -> Option<Constrai
     merged.prov.join(&b.prov);
     Some(merged)
 }
+
+/// A field position of a disjunct, for batch merging: a field / capture of
+/// its value (cfc) or of its trait-object part (toc).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+enum FieldPos {
+    Cfc(usize),
+    Toc(usize),
+}
+
+fn field_at(c: &Constraint, p: FieldPos) -> Option<&Constraints> {
+    match p {
+        FieldPos::Cfc(k) => cfc_fields(&c.cfc)?.get(&k),
+        FieldPos::Toc(k) => toc_fields(&c.toc.as_ref()?.1).get(&k),
+    }
+}
+
+fn field_positions(c: &Constraint) -> impl Iterator<Item = FieldPos> + '_ {
+    let cfc = cfc_fields(&c.cfc).into_iter().flat_map(|f| f.keys().map(|k| FieldPos::Cfc(*k)));
+    let toc = c.toc.iter().flat_map(|(_, t)| toc_fields(t).keys().map(|k| FieldPos::Toc(*k)));
+    cfc.chain(toc)
+}
+
+/// A disjunct's field positions with a hash of each position and its value
+/// (cached content hashes), and their combination with the shape: the hash
+/// of everything a merge at `p` requires equal is the total minus `p`'s
+/// part (a commutative combination, so every position's in O(fields)).
+fn field_hashes(c: &Constraint) -> (u64, Vec<(FieldPos, u64)>) {
+    let parts: Vec<(FieldPos, u64)> = field_positions(c)
+        .map(|q| {
+            let code = match q {
+                FieldPos::Cfc(k) => 2 * k as u64,
+                FieldPos::Toc(k) => 2 * k as u64 + 1,
+            };
+            let h = field_at(c, q).expect("listed position").content_hash();
+            // a cheap mix: the content hashes are hashes already
+            (q, (h ^ code.wrapping_mul(0x9e37_79b9_7f4a_7c15)).wrapping_mul(0xbf58_476d_1ce4_e5b9).rotate_left(27))
+        })
+        .collect();
+    let total = parts.iter().fold(c.shape, |acc, (_, h)| acc.wrapping_add(*h));
+    (total, parts)
+}
+
+/// Whether `a` and `b` may merge at `p` (both have it): the same shape and
+/// the same other positions, with equal values. A position only one side
+/// has is unknown on the other, so it differs (as in merge_if_one_field_differs).
+fn same_except(a: &Constraint, b: &Constraint, p: FieldPos) -> bool {
+    same_merge_shape(a, b)
+        && field_positions(a).filter(|q| *q != p).eq(field_positions(b).filter(|q| *q != p))
+        && field_positions(a).filter(|q| *q != p).all(|q| field_at(a, q) == field_at(b, q))
+}
+
+/// `members` (all present at `p`, the same elsewhere) as one disjunct whose
+/// value at `p` is the union of theirs; provenance joined.
+fn merge_group_at(members: &[&Constraint], p: FieldPos) -> Constraint {
+    let union = Constraints::union_of(members.iter().map(|c| field_at(c, p).expect("member has p")));
+    let mut merged = members[0].rebuild(|toc, cfc| {
+        let fields = match p {
+            FieldPos::Cfc(_) => match cfc {
+                Some(RunningConstraint::Adt(_, _, _, f)) | Some(RunningConstraint::Closure(_, _, f)) => f,
+                _ => unreachable!("cfc position on a value without fields"),
+            },
+            FieldPos::Toc(_) => match toc {
+                Some((_, TraitObjConstraint::Adt(_, _, _, f) | TraitObjConstraint::Closure(_, _, f))) => f,
+                None => unreachable!("toc position without a trait-object part"),
+            },
+        };
+        let (FieldPos::Cfc(k) | FieldPos::Toc(k)) = p;
+        fields.insert(k, union);
+    });
+    for m in &members[1..] {
+        merged.prov.join(&m.prov);
+    }
+    merged
+}
+
+/// Disjuncts of one shape, merged until no two differ in at most one field
+/// position - the state push keeps a set in, reached in one pass per
+/// position instead of one merge at a time: per position, the disjuncts
+/// equal everywhere else are merged into one, their values there unioned
+/// once (Constraints::union_of). Merging pairwise, n disjuncts that differ in
+/// one field took n-1 merges, each copying the growing field set and
+/// interning an intermediate disjunct, recursively in the field values -
+/// quadratic and worse; ripgrep's largest values (regex-automata's DFA
+/// states) merged for hours. Positions are tried in order, so the result
+/// doesn't depend on the order the disjuncts arrived in. `None` if nothing
+/// merges.
+///
+/// `origin` says which set each member came from (absorb: 0 the target, i
+/// the i-th absorbed set). The sets are compact themselves, so a first-pass
+/// merge needs members of two origins: other classes are skipped without
+/// merging. After a merge every member counts as its own origin.
+fn compact_group(members: &[Constraint], origin: &[u32]) -> Option<Vec<Constraint>> {
+    let mut cur: Vec<Constraint> = members.to_vec();
+    let mut origin: Vec<u32> = origin.to_vec();
+    let mut changed_any = false;
+    let mixed = |cl: &[usize], origin: &[u32]| cl.iter().any(|&i| origin[i] != origin[cl[0]]);
+    loop {
+        let mut changed = false;
+        let positions: std::collections::BTreeSet<FieldPos> = cur.iter().flat_map(field_positions).collect();
+        let mut hashes: Vec<(u64, Vec<(FieldPos, u64)>)> = cur.iter().map(field_hashes).collect();
+        for p in positions {
+            // candidates by everything but p, then exact classes within a bucket
+            let mut buckets: HashMap<u64, Vec<usize>, PassBuild> = HashMap::default();
+            let mut order: Vec<u64> = Vec::new();
+            for (i, (total, parts)) in hashes.iter().enumerate() {
+                let Some((_, hp)) = parts.iter().find(|(q, _)| *q == p) else {
+                    continue;
+                };
+                let h = total.wrapping_sub(*hp);
+                buckets.entry(h).or_insert_with(|| {
+                    order.push(h);
+                    Vec::new()
+                }).push(i);
+            }
+            let mut replaced: Vec<Option<Constraint>> = Vec::new();
+            for h in order {
+                let bucket = &buckets[&h];
+                if bucket.len() < 2 || !mixed(bucket, &origin) {
+                    continue;
+                }
+                let mut classes: Vec<Vec<usize>> = Vec::new();
+                for &i in bucket {
+                    match classes.iter_mut().find(|cl| same_except(&cur[cl[0]], &cur[i], p)) {
+                        Some(cl) => cl.push(i),
+                        None => classes.push(vec![i]),
+                    }
+                }
+                for cl in classes.into_iter().filter(|cl| cl.len() > 1 && mixed(cl, &origin)) {
+                    if replaced.is_empty() {
+                        replaced = cur.iter().cloned().map(Some).collect();
+                    }
+                    hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, cl.len() as u64 - 1);
+                    let group: Vec<&Constraint> = cl.iter().map(|&i| &cur[i]).collect();
+                    let merged = merge_group_at(&group, p);
+                    replaced[cl[0]] = Some(merged);
+                    for &i in &cl[1..] {
+                        replaced[i] = None;
+                    }
+                }
+            }
+            if !replaced.is_empty() {
+                cur = replaced.into_iter().flatten().collect();
+                hashes = cur.iter().map(field_hashes).collect();
+                origin = (0..cur.len() as u32).collect();
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+        changed_any = true;
+    }
+    changed_any.then_some(cur)
+}
+
 /// `value`, widened (ADT fields / captures dropped, recorded under `cause`)
 /// if its recursive size exceeds NEW_VALUE_WIDEN_THRESHOLD - the bound
 /// write_field applies to written values, for values built elsewhere.
@@ -480,6 +642,10 @@ const SHAPE_INDEX_AFTER: u32 = 4;
 
 /// Sets smaller than this scan all their disjuncts for merge partners.
 const SHAPE_INDEX_MIN: usize = 16;
+
+/// append absorbs a set of at least this many disjuncts in one batch
+/// (Constraints::absorb) instead of pushing them one at a time.
+const APPEND_BATCH_MIN: usize = 4;
 
 impl std::fmt::Debug for Constraints {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -750,6 +916,99 @@ impl Constraints {
         }
     }
 
+    /// The union of `sets`, compacted once (see absorb): the largest set is
+    /// the base, the others are absorbed into it together.
+    pub fn union_of<'a>(sets: impl Iterator<Item = &'a Constraints>) -> Constraints {
+        let mut sets: Vec<&Constraints> = sets.collect();
+        let Some(base_idx) = (0..sets.len()).max_by_key(|&i| sets[i].len()) else {
+            return Constraints::new();
+        };
+        let mut out = sets.swap_remove(base_idx).clone();
+        out.absorb(sets.into_iter());
+        out
+    }
+
+    /// Adds every disjunct of `others` (an identical one joins provenance),
+    /// then compacts the shape groups that gained disjuncts, each in one pass
+    /// (compact_group) - the others were compact already, as push leaves
+    /// them. The set is written back once, a merged group at the place of
+    /// its first member.
+    fn absorb<'a>(&mut self, others: impl Iterator<Item = &'a Constraints>) {
+        let mut touched: HashSet<u64> = HashSet::new();
+        // the absorbed set each new disjunct came from (1-based; 0: the target)
+        let mut origin_of: HashMap<*const NodeData, u32, PassBuild> = HashMap::default();
+        {
+            let set = Rc::make_mut(&mut self.inner);
+            for (oi, o) in others.enumerate() {
+                for c in o.inner.iter() {
+                    match set.get(c) {
+                        Some(existing) => {
+                            if !existing.prov.covers(&c.prov) {
+                                let mut merged = existing.clone();
+                                merged.prov.join(&c.prov);
+                                set.replace(merged);
+                            }
+                        }
+                        None => {
+                            if c.shape != 0 {
+                                touched.insert(c.shape);
+                                origin_of.insert(&**c as *const NodeData, oi as u32 + 1);
+                            }
+                            set.insert(c.clone());
+                        }
+                    }
+                }
+            }
+        }
+        self.invalidate_hash();
+        if touched.is_empty() {
+            return;
+        }
+        let mut groups: HashMap<u64, (Vec<Constraint>, Vec<u32>)> = HashMap::new();
+        for c in self.inner.iter().filter(|c| touched.contains(&c.shape)) {
+            let g = groups.entry(c.shape).or_default();
+            g.1.push(origin_of.get(&(&**c as *const NodeData)).copied().unwrap_or(0));
+            g.0.push(c.clone());
+        }
+        let mut replacement: HashMap<u64, Vec<Constraint>> = HashMap::new();
+        for (shape, (members, origin)) in groups {
+            // all from one (compact) set: nothing merges
+            if origin.iter().all(|o| *o == origin[0]) {
+                continue;
+            }
+            if let Some(compacted) = compact_group(&members, &origin) {
+                replacement.insert(shape, compacted);
+            }
+        }
+        if replacement.is_empty() {
+            return;
+        }
+        let mut out = NodeSet::with_capacity_and_hasher(self.inner.len(), PassBuild::default());
+        let add = |out: &mut NodeSet, c: Constraint| match out.get(&c) {
+            Some(existing) => {
+                let mut merged = existing.clone();
+                merged.prov.join(&c.prov);
+                out.replace(merged);
+            }
+            None => {
+                out.insert(c);
+            }
+        };
+        for c in self.inner.iter() {
+            match replacement.get_mut(&c.shape) {
+                // the group's place: its first member's
+                Some(group) => {
+                    for m in std::mem::take(group) {
+                        add(&mut out, m);
+                    }
+                }
+                None => add(&mut out, c.clone()),
+            }
+        }
+        self.inner = Rc::new(out);
+        self.invalidate_hash();
+    }
+
     pub fn append(&mut self, new_constraints: Constraints) {
         hc_stats::bump(&hc_stats::APPEND_CALLS, 1);
         // x ∪ x = x (e.g. merging a value both sides left unchanged).
@@ -769,8 +1028,15 @@ impl Constraints {
                 }
             }
         }
-        for c in new_constraints.inner.iter() {
-            self.push(c.clone());
+        // A few disjuncts: one push each. More: absorbed together, each
+        // touched shape group compacted once (pushing them one at a time
+        // merged pairwise, see compact_group).
+        if new_constraints.inner.len() < APPEND_BATCH_MIN {
+            for c in new_constraints.inner.iter() {
+                self.push(c.clone());
+            }
+        } else {
+            self.absorb(std::iter::once(&new_constraints));
         }
     }
 

@@ -323,6 +323,14 @@ fn find_active_recursive_scope(
     result
 }
 
+/// A cached resolve_defid: its result and its effects (InterpPass::resolve_cache).
+struct ResolveResult {
+    is_closure: bool,
+    defids: Vec<(DefId, Option<GenericArgs>)>,
+    saw_unknown: bool,
+    recorded: Vec<DefId>,
+}
+
 pub struct InterpPass<'a> {
     pub sigstore: &'a SigStore,
     pub tstore: &'a TraitStore,
@@ -447,6 +455,11 @@ pub struct InterpPass<'a> {
     /// mixed with known values used to reach none of them.
     dyn_unknown_skip: std::cell::Cell<bool>,
     dyn_unknown_seen: std::cell::Cell<bool>,
+    /// resolve_defid per (trait, node, dyn_unknown_skip): its result and its
+    /// effects (whether it met an unknown part - dyn_unknown_seen - and what
+    /// it added to dyn_resolved), replayed on a hit. The node is kept alive
+    /// so its address stays its identity.
+    resolve_cache: RefCell<HashMap<(DefId, usize, bool), (Constraint, ResolveResult)>>,
     /// Memory diagnostics (VERIFOPT_CACHE_SIZES): one entry per active
     /// candidate simulation (simulate_static_calls), outermost first - the
     /// dispatching function, candidate index, candidate count, and the
@@ -575,6 +588,7 @@ impl<'a> InterpPass<'a> {
             dyn_resolved: RefCell::new(None),
             dyn_unknown_skip: std::cell::Cell::new(false),
             dyn_unknown_seen: std::cell::Cell::new(false),
+            resolve_cache: RefCell::new(HashMap::new()),
             sim_levels: RefCell::new(Vec::new()),
             wto_templates: HashMap::new().into(),
             //param_summaries: HashMap::new().into(),
@@ -5313,7 +5327,47 @@ impl<'a> InterpPass<'a> {
     /// traitobject we are dispatching on, return that type's DefId
     ///
     /// This will later be used to get that type's implementation of the function-to-dispatch
+    /// resolve_defid_uncached, once per (trait, node, skip mode): nodes are
+    /// immutable and shared, and the uncached search descends into every
+    /// field and generic argument of an ADT that doesn't implement the trait
+    /// - once per path to a shared sub-node, converting each generic
+    /// argument again (ripgrep: most of its time once merging got cheap).
     fn resolve_defid(
+        &self,
+        term_span: &Span,
+        trait_defid: &DefId,
+        constraint: &Constraint,
+    ) -> (bool, Vec<(DefId, Option<GenericArgs>)>) {
+        let key = (*trait_defid, constraint.node_ptr() as usize, self.dyn_unknown_skip.get());
+        if let Some((_, r)) = self.resolve_cache.borrow().get(&key) {
+            if r.saw_unknown {
+                self.dyn_unknown_seen.set(true);
+            }
+            if let Some(v) = self.dyn_resolved.borrow_mut().as_mut() {
+                v.extend(r.recorded.iter().copied());
+            }
+            return (r.is_closure, r.defids.clone());
+        }
+        // Capture this call's effects, recording on or off (nested calls
+        // replay theirs into the capture), then hand them on.
+        let seen_before = self.dyn_unknown_seen.replace(false);
+        let outer = self.dyn_resolved.borrow_mut().replace(Vec::new());
+        let (is_closure, defids) = self.resolve_defid_uncached(term_span, trait_defid, constraint);
+        let saw_unknown = self.dyn_unknown_seen.get();
+        self.dyn_unknown_seen.set(seen_before || saw_unknown);
+        let recorded = self.dyn_resolved.borrow_mut().take().unwrap_or_default();
+        *self.dyn_resolved.borrow_mut() = outer.map(|mut v| {
+            v.extend(recorded.iter().copied());
+            v
+        });
+        self.resolve_cache.borrow_mut().insert(
+            key,
+            (constraint.clone(), ResolveResult { is_closure, defids: defids.clone(), saw_unknown, recorded }),
+        );
+        (is_closure, defids)
+    }
+
+    fn resolve_defid_uncached(
         &self,
         term_span: &Span,
         trait_defid: &DefId,

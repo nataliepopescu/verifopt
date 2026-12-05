@@ -1356,6 +1356,11 @@ impl Constraint {
         self.node.hash
     }
 
+    /// The node's identity: equal content is the same node (interning).
+    pub fn node_ptr(&self) -> *const NodeData {
+        Rc::as_ptr(&self.node)
+    }
+
     /// This disjunct with its content changed by `f` (a new interned node),
     /// provenance kept.
     pub fn rebuild(

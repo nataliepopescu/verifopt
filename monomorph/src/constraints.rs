@@ -90,7 +90,8 @@ pub mod hc_stats {
         EQ_TRUE_PROV_DIFF, APPEND_SAME_CONTENT_PROV_DIFF,
         HASH_COMPUTED, HASH_ELEMS, INTERN_HITS, INTERN_NEW,
         FLATTEN_CALLS, FLATTEN_REPEAT, FLATTEN_OUT_EMPTY, FLATTEN_REPEAT_EMPTY,
-        FLATTEN_PUSHES, FLATTEN_PUSHES_NEW, FLATTEN_REPEAT_PUSHES, FLATTEN_REPEAT_PUSHES_NEW
+        FLATTEN_PUSHES, FLATTEN_PUSHES_NEW, FLATTEN_REPEAT_PUSHES, FLATTEN_REPEAT_PUSHES_NEW,
+        PROJECT_CALLS, PROJECT_COMPUTED
     );
     #[inline]
     pub fn on() -> bool {
@@ -1368,6 +1369,13 @@ thread_local! {
         RefCell::new(HashMap::new());
     static FLATTEN_ALL_HITS: Cell<u64> = Cell::new(0);
     static FLATTEN_ALL_MISSES: Cell<u64> = Cell::new(0);
+    // project_value's result for a value (by Rc identity), a field path and
+    // whether it's a static's value: a read of a field path recomputes the
+    // union of the field's values over the base's disjuncts - with large
+    // values, merges for minutes - though the base usually hasn't changed
+    // since the last read of that path.
+    static PROJECT_VALUE_CACHE: RefCell<HashMap<(usize, (Vec<ProjectionElem>, bool)), (Weak<NodeSet>, Option<Constraints>)>> =
+        RefCell::new(HashMap::new());
 }
 
 /// Diagnostics (VERIFOPT_CACHE_SIZES): entries / dead entries (key dropped)
@@ -1384,6 +1392,7 @@ pub fn rc_cache_sizes() -> String {
     CONTAINS_PARAM_CACHE.with(|c| add("contains_param", rc_cache_size(c)));
     WIDEN_CONSTRAINTS_CACHE.with(|c| add("widen", rc_cache_size(c)));
     FLATTEN_ALL_CACHE.with(|c| add("flatten_all", rc_cache_size(c)));
+    PROJECT_VALUE_CACHE.with(|c| add("project_value", rc_cache_size(c)));
     FLATTEN_ALL_SEEN.with(|c| {
         let c = c.borrow();
         add("flatten_seen", (c.len(), c.values().filter(|w| w.strong_count() == 0).count()))
@@ -2849,7 +2858,15 @@ impl ConstraintStore {
             let base = MapKey::Var(Place { local: place.local, projection: vec![] });
             return match self.scoped_get_single(scope, &base, is_closure)? {
                 MapValue::Constraints(cs) => {
-                    project_value(&cs, &place.projection, static_of_scope(scope).is_some())
+                    let of_static = static_of_scope(scope).is_some();
+                    hc_stats::bump(&hc_stats::PROJECT_CALLS, 1);
+                    PROJECT_VALUE_CACHE
+                        .with(|cache| {
+                            memoize_by_rc(cache, &cs, (place.projection.clone(), of_static), || {
+                                hc_stats::bump(&hc_stats::PROJECT_COMPUTED, 1);
+                                project_value(&cs, &place.projection, of_static)
+                            })
+                        })
                         .map(MapValue::Constraints)
                 }
                 other => Some(other),

@@ -1,0 +1,66 @@
+{
+  "maybe_count": 2,
+  "not_count": 1,
+  "sites": [
+    {
+      "span": "library/core/src/future/future.rs:133:9: 133:61",
+      "is_maybe_example": true,
+      "cha": [
+        "<&mut F as std::future::Future>::poll",
+        "<async_captures::YieldOnce as std::future::Future>::poll",
+        "<std::boxed::Box<F, A> as std::future::Future>::poll",
+        "<std::future::Pending<T> as std::future::Future>::poll",
+        "<std::future::PollFn<F> as std::future::Future>::poll",
+        "<std::future::Ready<T> as std::future::Future>::poll",
+        "<std::future::join::MaybeDone<F> as std::future::Future>::poll",
+        "<std::panic::AssertUnwindSafe<F> as std::future::Future>::poll",
+        "<std::pin::Pin<P> as std::future::Future>::poll",
+        "<std::sync::Exclusive<T> as std::future::Future>::poll"
+      ],
+      "fsa": [
+        "<std::pin::Pin<P> as std::future::Future>::poll",
+        "std::future::Future",
+        "std::future::Future::Output"
+      ]
+    },
+    {
+      "span": "src/main.rs:61:5: 61:13",
+      "is_maybe_example": false,
+      "cha": [
+        "<async_captures::A as async_captures::Sink>::put",
+        "<async_captures::B as async_captures::Sink>::put",
+        "<async_captures::C as async_captures::Sink>::put",
+        "<async_captures::D as async_captures::Sink>::put",
+        "<async_captures::E as async_captures::Sink>::put"
+      ],
+      "fsa": [
+        "<async_captures::A as async_captures::Sink>::put",
+        "<async_captures::B as async_captures::Sink>::put",
+        "<async_captures::C as async_captures::Sink>::put",
+        "<async_captures::D as async_captures::Sink>::put",
+        "<async_captures::E as async_captures::Sink>::put"
+      ]
+    },
+    {
+      "span": "src/main.rs:95:33: 95:57",
+      "is_maybe_example": true,
+      "cha": [
+        "<&mut F as std::future::Future>::poll",
+        "<async_captures::YieldOnce as std::future::Future>::poll",
+        "<std::boxed::Box<F, A> as std::future::Future>::poll",
+        "<std::future::Pending<T> as std::future::Future>::poll",
+        "<std::future::PollFn<F> as std::future::Future>::poll",
+        "<std::future::Ready<T> as std::future::Future>::poll",
+        "<std::future::join::MaybeDone<F> as std::future::Future>::poll",
+        "<std::panic::AssertUnwindSafe<F> as std::future::Future>::poll",
+        "<std::pin::Pin<P> as std::future::Future>::poll",
+        "<std::sync::Exclusive<T> as std::future::Future>::poll"
+      ],
+      "fsa": [
+        "<std::pin::Pin<P> as std::future::Future>::poll",
+        "std::future::Future",
+        "std::future::Future::Output"
+      ]
+    }
+  ]
+}

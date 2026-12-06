@@ -1207,6 +1207,8 @@ impl<'a> InterpPass<'a> {
         let mut last_res = None;
         let num_bbs = bb_deps.ordering.len();
         let mut saw_return = false;
+        // A non-final return block was walked (see BBDeps::final_ret).
+        let mut saw_other_return = false;
         // Counts this walk as in progress until it ends, on every exit.
         struct WalkGuard<'a>(&'a RefCell<HashMap<VOID, u32>>, VOID);
         impl Drop for WalkGuard<'_> {
@@ -1531,7 +1533,11 @@ impl<'a> InterpPass<'a> {
 
             let data = body.blocks.get(bb).unwrap();
             if matches!(data.terminator.kind, TerminatorKind::Return) {
-                saw_return = true;
+                if bb_deps.final_ret == Some(bb) {
+                    saw_return = true;
+                } else {
+                    saw_other_return = true;
+                }
             }
 
             last_res = self.visit_basic_block(
@@ -1555,7 +1561,11 @@ impl<'a> InterpPass<'a> {
             }
         }
 
-        let result = if !saw_return {
+        let result = if !saw_return && saw_other_return {
+            // The final return block was pruned, another one was walked: it
+            // returns (its value: `_0` as the walk left it).
+            self.interp_return(ctxt, call_stack, cur_scope)
+        } else if !saw_return {
             let r = self.finish_frame(ctxt, call_stack, cur_scope, None);
             if matches!(r, Ok(None)) {
                 NO_RESULT.with(|n| n.set(Some(NoResult::NoReturn)));
@@ -2103,6 +2113,12 @@ impl<'a> InterpPass<'a> {
                     self.handle_copy_nonoverlapping(ctxt, cur_scope, local_decls, cno)
                 }
             },
+            // A coroutine's state number (rustc's state transform), on a
+            // coroutine value - opaque to the analysis (convert_ty).
+            StatementKind::SetDiscriminant { place, .. }
+                if place.ty(local_decls).is_ok_and(|ty| {
+                    matches!(ty.kind(), TyKind::RigidTy(RigidTy::Coroutine(..)))
+                }) => {}
             _ => todo!("new statement kind: {:?}", &stmt.kind),
         }
     }
@@ -2291,6 +2307,9 @@ impl<'a> InterpPass<'a> {
                 }
                 _ => todo!("calling runtime check operand?"),
             },
+            // Not the final return block (wto: final_ret): its statements are
+            // done, the final one returns.
+            TerminatorKind::Return if bb_deps.final_ret != Some(bb) => Ok(None),
             TerminatorKind::Return => {
                 let _timing_guard = self.timing_span(TimingCat::TermReturn, cur_scope);
                 let r = self.interp_return(ctxt, call_stack, cur_scope);

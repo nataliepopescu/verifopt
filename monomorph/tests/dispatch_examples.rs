@@ -187,6 +187,14 @@ example_test!(fnptr_args_table, "fnptr_args_table", Passing);
 // through a generic closure's capture, and with a `C` only through a closure
 // called as `dyn FnMut`. FSA at `emit` must list A, B and C.
 example_test!(closure_captures, "closure_captures", Passing);
+
+// Values captured by coroutines (async blocks / async fn arguments): `emit`'s
+// dispatch is reached with `B` from an async block polled by a generic
+// executor, with `C` from one polled as `Pin<Box<dyn Future>>`, with `E` from
+// an `async fn` argument - each across a suspension point. Coroutine values
+// are opaque to the analysis, so this checks that the unknown-receiver
+// fallback covers them: FSA at `emit` must list A, B, C and E.
+example_test!(async_captures, "async_captures", Passing);
 example_test!(unknown_fn_receiver, "unknown_fn_receiver", Passing);
 
 // tock's deferred-call shape: a closure cast to a fn pointer, stored with a

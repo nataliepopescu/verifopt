@@ -1157,7 +1157,11 @@ impl<'a> RvalConverter<'a> {
                     Some(RunningConstraint::Closure(*def, genargs.clone(), captures)),
                 ))
             }
-            _ => todo!("other agg kind: {:?}", kind),
+            // Opaque, as convert_ty's coroutine types (operands: the upvars,
+            // not tracked).
+            AggregateKind::Coroutine(..) | AggregateKind::CoroutineClosure(..) => {
+                Constraints::from(Constraint::new(None, None))
+            }
         }
     }
 
@@ -1315,6 +1319,14 @@ impl<'a> RvalConverter<'a> {
                 RigidTy::Char | RigidTy::Str | RigidTy::Never => {
                     (None, Constraint::new(None, None))
                 }
+                // Coroutines (async fn / async block state machines) are
+                // opaque: their upvars aren't tracked, so reads through one
+                // come back empty and the sites they reach take RTA's set
+                // (unknown receiver parts). Foreign types have no contents.
+                RigidTy::Coroutine(..)
+                | RigidTy::CoroutineClosure(..)
+                | RigidTy::CoroutineWitness(..)
+                | RigidTy::Foreign(..) => (None, Constraint::new(None, None)),
                 RigidTy::Dynamic(bound_existentials, _) => {
                     let mut traitobj_vec = Vec::new();
                     for bound_existential in bound_existentials {

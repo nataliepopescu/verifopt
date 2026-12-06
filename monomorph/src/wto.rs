@@ -90,6 +90,10 @@ pub struct BBDeps {
     pub ordering: VecDeque<usize>,
     pub visited: Vec<usize>,
     pub has_ret: bool,
+    /// The return block that finishes the frame (the last in the ordering);
+    /// other return blocks (a coroutine's suspension points) only run their
+    /// statements.
+    pub final_ret: Option<usize>,
     /// Switch edges (block, target) pruned during this walk (see prune);
     /// empty in the per-scope template.
     pub dead_edges: HashSet<(usize, usize)>,
@@ -123,6 +127,7 @@ impl BBDeps {
             ordering: VecDeque::new(),
             visited: Vec::new(),
             has_ret: false,
+            final_ret: None,
             dead_edges: HashSet::default(),
             loop_state: LoopState::default(),
         };
@@ -137,9 +142,10 @@ impl BBDeps {
 
         //debug!("self.pred: {:?}", bb_deps.preds);
 
-        let mut ret_bb: usize = 0;
-        let mut ret_set = false;
-        let mut ret_found = false;
+        // Return blocks, in reverse postorder. Usually one; a coroutine body
+        // (after rustc's state transform) has one per suspension point
+        // (`Poll::Pending`) besides its completion.
+        let mut ret_bbs: Vec<usize> = Vec::new();
 
         // Filter out cleanup/unreachable blocks from Reverse Postorder
         let cleanup = Self::cleanup_blocks(&bb_deps.blocks);
@@ -178,15 +184,8 @@ impl BBDeps {
                     TerminatorKind::Resume => return false,
                     TerminatorKind::Abort => return false,
                     TerminatorKind::Return => {
-                        // add the return bb last so retval doesn't get overriden
-
-                        if ret_set {
-                            panic!("return block already visited");
-                        }
-                        //debug!("RETURN: {:?}", bbi);
-                        ret_bb = bbi.clone();
-                        ret_found = true;
-                        ret_set = true;
+                        // the return blocks go last so retval doesn't get overriden
+                        ret_bbs.push(*bbi);
                         return false;
                     }
                     _ => {}
@@ -196,21 +195,17 @@ impl BBDeps {
             .map(|(bb, _)| bb)
             .collect();
 
-        if !ret_found {
-            //debug!("no return block?");
-        } else {
-            bb_deps.has_ret = true;
-        }
+        bb_deps.has_ret = !ret_bbs.is_empty();
+        bb_deps.final_ret = ret_bbs.last().copied();
 
-        // add return bb last (only if a real one was found — for a
-        // diverging function (no Return terminator anywhere, e.g. an
-        // embedded kernel's `main` that ends in an infinite scheduler
-        // loop or a `-> !` call), `ret_bb` is left at its default of 0,
-        // and pushing it here would silently re-add block 0 to the
-        // ordering a second time, bogus)
-        if ret_found {
-            bb_deps.ordering.push_back(ret_bb);
-        }
+        // add the return blocks last (none for a diverging function: no
+        // Return terminator anywhere, e.g. an embedded kernel's `main` that
+        // ends in an infinite scheduler loop or a `-> !` call). Only the last
+        // one returns (reads `_0` and finishes the frame); stores only grow
+        // across blocks, so it returns the join of every path's writes - the
+        // other return blocks' statements included (a coroutine's
+        // `_0 = Poll::Pending`).
+        bb_deps.ordering.extend(ret_bbs);
         debug!("%%%%%");
         debug!("self.ordering: {:?}", bb_deps.ordering);
         debug!("%%%%%");

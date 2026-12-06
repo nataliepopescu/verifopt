@@ -29,6 +29,7 @@
 #   lto_vfe   fat LTO + VFE (with verifopt's fixes)
 #   lto_elim  fat LTO + verifopt's vtable elimination (standalone, no VFE)
 #   lto_vfe_elim  fat LTO + VFE + vtable elimination
+#   lto_vfe_upstream  fat LTO + upstream VFE (no fixes; comparison only)
 #
 # Build times and peak memory per build: results/<example>/build_times.csv.
 # STORE_FROM=lto: analyze only under that config; the others' analysis rows
@@ -86,6 +87,8 @@ cv() {
   case $cfg in
     lto) flags="-C lto=fat"; lto=fat ;;
     lto_vfe) flags="-C lto=fat -Zvirtual-function-elimination -Zverifopt-vfe-fixes"; lto=fat ;;
+    # upstream VFE, without verifopt's fixes (comparison only)
+    lto_vfe_upstream) flags="-C lto=fat -Zvirtual-function-elimination"; lto=fat ;;
     # vtable elimination (implies the VFE fixes): standalone, and on top of VFE
     lto_elim) flags="-C lto=fat -Zverifopt-vtable-elim"; lto=fat ;;
     lto_vfe_elim) flags="-C lto=fat -Zvirtual-function-elimination -Zverifopt-vtable-elim"; lto=fat ;;

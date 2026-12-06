@@ -52,7 +52,8 @@ for line in (open(check_txt) if check_txt != "-" else []):
 roots_fixed = {"rung3", "rtax"}
 rows = []
 for order, (key, label) in enumerate(rungs):
-    for k, canon, shared in (("1", False, False), ("4", False, False), ("4", True, False),
+    for k, canon, shared in (("1", False, False), ("1", True, False), ("2", True, False),
+                             ("4", False, False), ("4", True, False),
                              ("1", False, True), ("4", True, True)):
         if shared and key in roots_fixed:
             continue

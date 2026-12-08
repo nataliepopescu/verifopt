@@ -20,24 +20,37 @@ chart's baseline times 1000 (so the chart's "saved" is time saved; a slower buil
 - <key>-vs-<earlier key>-sig (summaries, for each earlier K setting): the same shape, whether the
   value differs significantly (95%) from that K's (the chart's mark for it): the bootstrap CI of
   their difference excludes 0.
-Usage: python3 slides_perf.py SUMMARY.csv OUT.typ"""
+Dec 8: several results dirs (each program's data from the last dir that has it: ripgrep perf_dec6,
+twovariant / visitor perf_dec7_tv, sqlparser / lsmtree perf_dec7); a 4th profile (+ VFE patched,
+lto_vfe; ripgrep's none: not timed); an oracle rung; the rewrite-back cases sqlparser / lsmtree,
+whose baseline is the hand-written version (generic / enum, row "baseline", fat LTO) at every K.
+Usage: python3 slides_perf.py OUT.typ RESULTS_DIR..."""
 import csv, glob, json, math, os, sys, zlib
 import numpy as np
-src, out = sys.argv[1:3]
-d = os.path.dirname(os.path.abspath(src))
+out, dirs = sys.argv[1], sys.argv[2:]
 B = 4000
-rows = list(csv.DictReader(open(src)))
+by_prog = {}   # program -> (results dir, its summary rows): the last dir with the program wins
+for d in dirs:
+    rs = list(csv.DictReader(open(f"{d}/summary.csv")))
+    for prog in {r["program"] for r in rs}:
+        by_prog[prog] = (d, [r for r in rs if r["program"] == prog])
+rows = [r for _, rs in by_prog.values() for r in rs]
 med = {(r["program"], r["config"], r["row"], r["workload"]): float(r["median"]) for r in rows}
 rep = {(r["program"], r["config"], r["row"], r["workload"]): r["rep"] for r in rows}
 # The raw runs, as perf_summary.py reads them: (program, rep, workload) -> runs.
 times = {}
-for prog in ("twovariant", "visitor"):
-    for r in csv.DictReader(open(f"{d}/micro_{prog}.csv")):
-        times.setdefault((prog, r["rep"], r["workload"]), []).append(float(r["ns_per_dispatch"]))
-for p in sorted(glob.glob(f"{d}/rg/hf_*.json")):
-    wl = os.path.basename(p)[3:-5]
-    for r in json.load(open(p))["results"]:
-        times[("ripgrep", r["command"], wl)] = r["times"]
+for prog, (d, _) in by_prog.items():
+    if os.path.exists(f"{d}/micro_{prog}.csv"):
+        for r in csv.DictReader(open(f"{d}/micro_{prog}.csv")):
+            times.setdefault((prog, r["rep"], r["workload"]), []).append(float(r["ns_per_dispatch"]))
+    if prog == "ripgrep" and os.path.exists(f"{d}/rg_times.csv"):
+        for r in csv.DictReader(open(f"{d}/rg_times.csv")):
+            times.setdefault(("ripgrep", r["rep"], r["workload"]), []).append(float(r["seconds"]))
+    elif prog == "ripgrep":
+        for p in sorted(glob.glob(f"{d}/rg/hf_*.json")):
+            wl = os.path.basename(p)[3:-5]
+            for r in json.load(open(p))["results"]:
+                times[("ripgrep", r["command"], wl)] = r["times"]
 times = {k: np.array(v) for k, v in times.items()}
 PROGS = [
     # The direct workloads, then the wrapped ones in the same order (the slides' left / right halves).
@@ -46,14 +59,22 @@ PROGS = [
                  "mono_wrap", "dynanimal_wrap", "dynvisitor_wrap", "both_alt_wrap", "both_rand_wrap"]),
     ("ripgrep", ["ident", "camel", "alt_ci", "words", "context", "replace", "json1", "invert", "unicode",
                  "regex", "icount", "files"]),
+    # the rewrite-back cases (baseline: the hand-written version, REWRITE_BACK)
+    ("sqlparser", ["count_idents", "relations", "rewrite", "mixed", "parse_visit"]),
+    ("lsmtree", ["get_hit", "get_miss"]),
 ]
-CFGS = ["lto", "lto_elim", "lto_vfe_elim"]
-RUNGS = [("rung3", "[*CI*]"), ("rta", "[RTA]"), ("ander", "[rupta\\ Andersen]"), ("cs1", "[rupta call-\\ site, k=1]"), ("verifopt", "[FSA]")]
+REWRITE_BACK = {"sqlparser", "lsmtree"}
+# the slides' profile order (perf-profiles): fat LTO, + elim, + VFE (patched), + VFE (patched) + elim
+CFGS = ["lto", "lto_elim", "lto_vfe", "lto_vfe_elim"]
+RUNGS = [("rung3", "[*CI*]"), ("rta", "[RTA]"), ("ander", "[rupta\\ Andersen]"), ("cs1", "[rupta call-\\ site, k=1]"), ("verifopt", "[FSA]"),
+         ("oracle", "[oracle]")]
 KS = [("k1", None), ("c2", 2), ("c3", 3), ("c4", 4)]
 def rowname(rung, k):
     if rung == "plain": return "plain" if k is None else "plain_canon"
     return f"{rung}_k1" if k is None else f"{rung}_k{k}_canon"
-def basekey(prog, wl, k): return (prog, "lto", "plain" if k is None else "plain_canon", wl)
+def basekey(prog, wl, k):
+    if prog in REWRITE_BACK: return (prog, "lto", "baseline", wl)
+    return (prog, "lto", "plain" if k is None else "plain_canon", wl)
 def ratio(prog, cfg, row, wl, k):
     base = med.get(basekey(prog, wl, k))
     v = med.get((prog, cfg, row, wl))
@@ -80,7 +101,7 @@ def boot_geo(prog, cfg, row, wls, k):
     return np.exp(np.mean(ls, axis=0)) if ls else None
 def ci(prog, cfg, row, wls, k):
     """95% CI of the geometric mean over `wls` of row / baseline; None for the baseline itself."""
-    if cfg == "lto" and row == rowname("plain", k): return None
+    if (prog, cfg, row) == basekey(prog, wls[0], k)[:3]: return None
     g = boot_geo(prog, cfg, row, wls, k)
     return None if g is None else (np.percentile(g, 2.5), np.percentile(g, 97.5))
 def diff_sig(prog, cfg, rung, wls, k, kp):
@@ -94,7 +115,7 @@ fmt = lambda v: "none" if v is None else f"{v * 1000:.2f}"
 fmt_ci = lambda c: "none" if c is None else f"({c[0] * 1000:.2f}, {c[1] * 1000:.2f})"
 # The workload names without their _direct / _wrap suffix (the slides bracket the two halves).
 label = lambda w: "[" + w.removesuffix("_direct").removesuffix("_wrap").replace("_", "\\_") + "]"
-L = ["// Generated by verifopt benching_examples/slides_perf.py from results/perf_dec6 (summary.csv and the raw",
+L = [f"// Generated by verifopt benching_examples/slides_perf.py from {', '.join(os.path.relpath(d, os.path.dirname(os.path.abspath(__file__))) for d in dirs)} (summary.csv and the raw",
      "// runs) - don't edit; rerun it. Values: run time as a ratio to the chart's baseline x 1000; *-ci: each",
      "// value's 95% bootstrap confidence interval (lo, hi), same units (see the script).",
      "#let perf-data = ("]

@@ -120,15 +120,14 @@ fn main() {
         let mut callbacks = FsaCallbacks {
             options: options.clone(),
         };
-        match rustc_driver::catch_fatal_errors(|| {
+        // A fatal error (a failed link among them) fails the build, as in
+        // rustc's own main: it used to be ignored here, so a rewrite whose
+        // target didn't link still exited 0 (Dec 6).
+        let code = rustc_driver::catch_with_exit_code(|| {
             rustc_driver::run_compiler(&rustc_command_line_arguments, &mut callbacks);
-        }) {
-            Ok(()) => {}
-            Err(_) => {
-                debug!(
-                    "FsaCallbacks phase returned FatalError - continuing anyway to reach the rewrite/codegen stage"
-                );
-            }
+        });
+        if code != rustc_driver::EXIT_SUCCESS {
+            std::process::exit(code);
         }
     });
 

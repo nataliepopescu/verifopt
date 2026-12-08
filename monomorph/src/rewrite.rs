@@ -114,6 +114,8 @@ impl Callbacks for FsaCallbacks {
             return Compilation::Continue;
         }
 
+        // Errors emitted before the analysis are the compilation's own.
+        let errors_before = tcx.dcx().err_count();
         let _ = rustc_internal::run(tcx, || {
             let Ok((targets, tags, cha, assumptions, unreached, rta_exact)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // The program's compiled instances: the CHA fallback's
@@ -850,6 +852,22 @@ impl Callbacks for FsaCallbacks {
             let _ = logger.log_stats(&targets_for_stats, &cha, &chamax, &unreached);
             let _ = logger.log_text(&assumptions);
         });
+
+        // Errors the analysis left behind: ICEs inside rustc queries it ran
+        // (const eval, instance resolution) whose panics it caught and
+        // survived - e.g. `expected type differs` in a stdarch const,
+        // `failed to resolve drop_in_place::<..>` (erased-serde, Dec 7). They
+        // say nothing about the program, but since the driver fails the build
+        // on any error (bin/verifopt.rs), they would fail pass 1 after the
+        // store is written. Discarded, with a warning; a real error before
+        // the analysis is kept (the count is only reset if there was none).
+        let errors_after = tcx.dcx().err_count();
+        if errors_before == 0 && errors_after > 0 {
+            warn!(
+                "[verifopt] discarding {errors_after} error diagnostic(s) left by panics the analysis caught"
+            );
+            tcx.dcx().reset_err_count();
+        }
 
         Compilation::Continue
     }

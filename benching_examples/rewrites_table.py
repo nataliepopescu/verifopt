@@ -107,6 +107,28 @@ if len(sys.argv) > 4:
         except FileNotFoundError:
             return None
     fns = lambda block, tag: set(re.findall(r"(?:\[|, )\(DefId \{ id: (\d+)", re.search(rf"^{tag} \(\d+\): (.*)$", block, re.M).group(1)))
+    # Instance-level counts (i_* columns): what the rewrite compares against - each concrete
+    # instance is its own candidate. A set entry with generic args is one instance; an impl
+    # without (a CHA-level candidate) counts its instances held in some vtable (the site's VTmax
+    # line, "impl xN"; its CHAmax line without vtable data); one not listed counts 1 (closures).
+    # Reference rows: CHA -> every compiled instance of its impls (CHAmax's total), CHAmax -> the
+    # instances held in some vtable (VTmax's total, the bound the rewrite uses).
+    def per_impl(block, tag):
+        m = re.search(rf"^{tag} \((n/a|\d+)[^)]*\): \[(.*)\]$", block, re.M)
+        if not m or m.group(1) == "n/a":
+            return None
+        parts = re.split(r" x(\d+)(?:, |$)", m.group(2))
+        return {parts[i]: int(parts[i + 1]) for i in range(0, len(parts) - 1, 2)}
+    def total(block, tag):
+        m = re.search(rf"^{tag} \((n/a|\d+)", block, re.M)
+        return None if not m or m.group(1) == "n/a" else int(m.group(1))
+    def instances(block, tag):
+        line = re.search(rf"^{tag} \(\d+\): (.*)$", block, re.M).group(1)
+        vt = per_impl(block, "VTmax") or {}
+        ch = per_impl(block, "CHAmax") or {}
+        some = len(re.findall(r"\(DefId \{ id: \d+, name: \"[^\"]*\" \}, Some\(", line))
+        nones = set(re.findall(r"\(DefId \{ id: \d+, name: \"([^\"]*)\" \}, None\)", line))
+        return some + sum(vt.get(n, ch.get(n, 1)) for n in nones)
     out_rows = []
     # Final sets (f_*): every site at the set it ends up with. Verifopt's
     # rows: its own set where reached, else the CHA list it falls back to (the
@@ -115,8 +137,10 @@ if len(sys.argv) > 4:
     # Counters keyed by the exact number of target functions (ints) or by
     # "na" / "unreached" / "dynamic"; the CSV gets the buckets and, for the
     # charts, the exact distribution ("n:sites;..." in n_dist / f_dist).
-    def add(order, label, counts, roots="both", final=None):
+    def add(order, label, counts, roots="both", final=None, icounts=None, ifinal=None):
         final = final if final is not None else counts
+        icounts = icounts if icounts is not None else collections.Counter()
+        ifinal = ifinal if ifinal is not None else icounts
         def bucketed(c):
             out = collections.Counter()
             for k, v in c.items():
@@ -127,19 +151,26 @@ if len(sys.argv) > 4:
         out_rows.append(dict(order=order, analysis=label, roots=roots, sites=sum(counts.values()),
                              **{f"n_{b}": bc[b] for b in buckets + ["na", "unreached"]},
                              **{f"f_{b}": bf[b] for b in buckets + ["na", "dynamic"]},
-                             n_dist=dist(counts), f_dist=dist(final)))
+                             n_dist=dist(counts), f_dist=dist(final),
+                             **{f"i_n_{b}": bucketed(icounts)[b] for b in buckets + ["na", "unreached"]},
+                             **{f"i_f_{b}": bucketed(ifinal)[b] for b in buckets + ["na", "dynamic"]},
+                             i_n_dist=dist(icounts), i_f_dist=dist(ifinal)))
     ref = blocks("rung3_k1")
     if ref:
         # n/a where CHAmax is n/a: a trait with builtin impls (Fn*, Future, ...)
         # or closure dispatch, where CHA lists only the explicit impls - not
         # the closures - so its count would understate the candidates.
         c = collections.Counter("na" if re.search(r"^CHAmax \(n/a", b, re.M) else len(fns(b, "CHA")) for b in ref)
-        add(0, "CHA (every impl)", c)
+        ic = collections.Counter("na" if total(b, "CHAmax") is None else total(b, "CHAmax") for b in ref)
+        add(0, "CHA (every impl)", c, icounts=ic)
         c = collections.Counter()
         for b in ref:
             m = re.search(r"^CHAmax \((n/a|\d+)[^)]*\): (.*)$", b, re.M)
             c["na" if m.group(1) == "n/a" else len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(2)))] += 1
-        add(1, "CHAmax (impls with a compiled instance)", c)
+        # instances held in some vtable (VTmax); CHAmax's total where there is no vtable data
+        ic = collections.Counter("na" if total(b, "CHAmax") is None else
+                                 (total(b, "VTmax") if total(b, "VTmax") is not None else total(b, "CHAmax")) for b in ref)
+        add(1, "CHAmax (impls with a compiled instance)", c, icounts=ic)
     for order, (key, label) in enumerate(rungs):
         if key == "rung3":
             continue
@@ -151,13 +182,18 @@ if len(sys.argv) > 4:
                 continue
             c = collections.Counter()
             f = collections.Counter()
+            ic = collections.Counter()
+            fi = collections.Counter()
             falls_back = key in ("verifopt", "vocha", "voco")
             for b in bl:
                 own = fns(b, "FSA")
+                own_i = instances(b, "FSA")
                 unreached = bool(re.search(r"^Source: not reached", b, re.M))
                 c["unreached" if unreached else len(own)] += 1
+                ic["unreached" if unreached else own_i] += 1
                 if not falls_back:
                     f["dynamic" if unreached else len(own)] += 1
+                    fi["dynamic" if unreached else own_i] += 1
                     continue
                 # Verifopt's final set: the compiled-instance bound wherever it
                 # applies (complete, not n/a) - at unreached / CHA-equal sites
@@ -171,12 +207,18 @@ if len(sys.argv) > 4:
                     # dispatch: closures) and nothing bounds it: undecided, as
                     # in the CHAmax row - not "2 targets".
                     f["na"] += 1
+                    fi["na"] += 1
                     continue
+                final_i = own_i
                 if m and m.group(1) != "n/a" and "incomplete" not in m.group(2):
                     bound = len(re.findall(r" x[1-9]\d*(?:,|\]|$)", m.group(3)))
                     final = bound if (unreached or at_cha) else min(final, bound)
+                    vt = total(b, "VTmax")
+                    bound_i = vt if vt is not None else total(b, "CHAmax")
+                    final_i = bound_i if (unreached or at_cha) else min(own_i, bound_i)
                 f[final] += 1
-            add(order + 2, label, c, "both" if key in roots_fixed else "shared" if shared else "own", f)
+                fi[final_i] += 1
+            add(order + 2, label, c, "both" if key in roots_fixed else "shared" if shared else "own", f, ic, fi)
     w = csv.DictWriter(open(sys.argv[4], "w", newline=""), fieldnames=list(out_rows[0].keys()))
     w.writeheader(); w.writerows(out_rows)
     print(len(out_rows), "candidate rows")

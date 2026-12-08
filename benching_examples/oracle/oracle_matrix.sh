@@ -5,7 +5,8 @@
 # (oracle_k1_canon, oracle_k4_canon), which read the store from here.
 #
 # Usage: oracle_matrix.sh PROGRAM CONFIG
-#   PROGRAM: twovariant | visitor | ripgrep; CONFIG: default | lto
+#   PROGRAM: twovariant | visitor | ripgrep | sqlparser | lsmtree; CONFIG: default | lto
+#   (sqlparser, lsmtree: the dyn builds of the rewrite-back cases, Dec 7)
 #   writes BUILD_ROOT/<app>/<config>/oracle/{instr/target, instr/results,
 #   dumps, store} (app: twovariant-ex, visitor-use, ripgrep - bench_matrix's
 #   names). Env: BUILD_ROOT (required), PLUGIN_ROOT (default /tmp/vo_or).
@@ -33,6 +34,8 @@ case $prog in
   twovariant) ex=$B/twovariant-ex app=twovariant-ex bin=bench_twovariant ;;
   visitor) ex=$B/visitor-ex/visitor-use app=visitor-use bin=bench_visitor ;;
   ripgrep) ex=$HOME/hack/verifopt-examples/ripgrep app=ripgrep bin=rg ;;
+  sqlparser) ex=$HOME/hack/verifopt-examples/sqlparser-bench/sqlparser-dyn app=sqlparser-dyn bin=bench_sqlparser ;;
+  lsmtree) ex=$HOME/hack/verifopt-examples/lsmtree-bench/lsmtree-filter-dyn app=lsmtree-filter-dyn bin=bench_lsmtree ;;
   *) echo "unknown program $prog"; exit 2 ;;
 esac
 case $cfg in
@@ -61,6 +64,16 @@ case $prog in
     . "$B/rg_workloads.sh"
     rgw "$HERE/oracle_run.sh" "$D" "$R" > /dev/null 2>&1
     export ORACLE_EXCLUDE_FILE=$HERE/rg_exclude.tsv ;;
+  # every workload at the timed seed 7, sqlparser's (seeded corpus) also at seeds 1-3; lsmtree's
+  # data is generated for seed 7 only (lsmtree-bench/data_filter/seed7)
+  sqlparser)
+    for wl in $("$R" --list); do for s in 7 1 2 3; do
+      "$HERE/oracle_run.sh" "$D" "$R" "$wl" 200 $s > /dev/null 2>&1
+    done; done ;;
+  lsmtree)
+    for wl in $("$R" --list); do
+      "$HERE/oracle_run.sh" "$D" "$R" "$wl" 20000 7 > /dev/null 2>&1
+    done ;;
 esac
 echo "$prog $cfg: $(ls "$D" | wc -l) dumps"
 python3 "$HERE/resolve.py" "$O/instr/results" "$R" "$O/store" "$D"/*.json | sed "s/^/$prog $cfg: /"

@@ -4,7 +4,7 @@
 # harness binary).
 #
 #   rg_matrix.sh check   every row against the config's plain build: rg_cmp.sh's
-#                        22 commands, and rgw's 34 workloads (rg_workloads.sh)
+#                        22 commands, and rgw's 41 workloads (34 until the Linux ones, Dec 7) (rg_workloads.sh)
 #                        compared in full (normalized); results/ripgrep/check.txt
 #   rg_matrix.sh time    hyperfine (3 warm-up + 20 runs) per config, workload
 #                        and every row that passed the check: the 9 search-heavy
@@ -39,7 +39,7 @@ check() {
         echo "$cfg $row: no store (analysis failed)" | tee -a "$out"; continue; fi
       rgw "$b" 2>&1 | rg_norm > "$tmp/row"
       local full cmp edits=""
-      cmp -s "$tmp/plain" "$tmp/row" && full="34 workloads = plain" || full="34 workloads DIFFER ($(diff "$tmp/plain" "$tmp/row" | grep -c '^[<>]') lines)"
+      cmp -s "$tmp/plain" "$tmp/row" && full="41 workloads = plain" || full="41 workloads DIFFER ($(diff "$tmp/plain" "$tmp/row" | grep -c '^[<>]') lines)"
       cmp=$(cd "$RG_SRC" && bash rg_cmp.sh "$P" "$b" 2>&1 | tail -1)
       [ -f "$BUILD_ROOT/ripgrep/$cfg/$row/results/verifopt_edit_kind_stats.txt" ] && \
         edits=$(sort "$BUILD_ROOT/ripgrep/$cfg/$row/results/verifopt_edit_kind_stats.txt" | sed -E 's/ n=[0-9]+//' | uniq -c | awk '{c=$1; $1=""; printf "%s%s;", c, $0}')
@@ -61,7 +61,7 @@ time_runs() {
     for row in $ROWS; do
       # only rows whose check passed (rg_cmp.sh: "rg fn core" is unsorted and may differ)
       if [ "$row" != plain ]; then
-        grep -q "^$cfg $row | 34 workloads = plain | rg_cmp.sh: .*\b[01] differ" "$RES/check.txt" || { echo "$cfg $row: not timed (check)" >> "$dir/meta"; continue; }
+        grep -q "^$cfg $row | 41 workloads = plain | rg_cmp.sh: .*\b[0-2] differ" "$RES/check.txt" || { echo "$cfg $row: not timed (check)" >> "$dir/meta"; continue; }
       fi
       names+=("$row"); bins+=("$(bin "$cfg" "$row")")
     done

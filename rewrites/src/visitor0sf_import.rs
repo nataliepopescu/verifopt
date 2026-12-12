@@ -68,7 +68,9 @@ fn main() {
     match args.len() {
         1 => println!("Pass in a number and see what happens!"),
         _ => {
-            let a = visitor_decl::get_animal(args[1].parse().unwrap());
+            // visitor_decl::get_animal was removed (0091cd7, visitor-decl cleanup): the same, here
+            let n: usize = args[1].parse().unwrap();
+            let a: Box<dyn visitor_decl::Animal> = if n == 0 { Box::new(visitor_decl::Cat) } else { Box::new(visitor_decl::Dog) };
             let dv = &SpeakBetterDogs {};
             run_not_rw(a, dv);
         }

@@ -46,7 +46,7 @@ fn bench_og0sf(c: &mut Criterion) {
             BatchSize::SmallInput,
         )
     });
-    /*group.bench_function("og0sf_src_rw_transmutes", |b| {
+    group.bench_function("og0sf_src_rw_transmutes", |b| {
         b.iter_batched(
             || {
                 let animal = og0sf::get_animal(rand::rng().random_range(..2usize));
@@ -61,7 +61,7 @@ fn bench_og0sf(c: &mut Criterion) {
             BatchSize::SmallInput,
         )
     });
-    group.bench_function("og0sf_mir_rw", |b| {
+    /*group.bench_function("og0sf_mir_rw", |b| {
         b.iter_batched(
             || {
                 let animal = og0sf_mir_rw::get_animal(rand::rng().random_range(..2usize));
@@ -113,7 +113,7 @@ fn bench_og2sf(c: &mut Criterion) {
             BatchSize::SmallInput,
         )
     });
-    /*group.bench_function("og2sf_src_rw_transmutes", |b| {
+    group.bench_function("og2sf_src_rw_transmutes", |b| {
         b.iter_batched(
             || {
                 let animal =
@@ -128,7 +128,7 @@ fn bench_og2sf(c: &mut Criterion) {
             },
             BatchSize::SmallInput,
         )
-    });*/
+    });
     group.bench_function("og2sf_mir_rw", |b| {
         b.iter_batched(
             || {
@@ -247,22 +247,22 @@ fn bench_vec0sf(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("vec0sf_not_rw", n_elems), |b| {
             b.iter(|| std::hint::black_box(vec0sf::run_not_rw(&vec)))
         });
-        //group.bench_function(
-        //    BenchmarkId::new("vec0sf_src_rw_into_raw", n_elems),
-        //    |b| {
-        //        b.iter_batched(
-        //            || {
-        //                let cat = vec0sf::get_cat();
-        //                let cat_vtable = core::ptr::metadata(&*cat);
-        //                (new_0sf_vec(*n_elems), cat_vtable)
-        //            },
-        //            move |(vec, cat_vtable)| {
-        //                std::hint::black_box(vec0sf::run_src_rw_into_raw(&vec, cat_vtable))
-        //            },
-        //            BatchSize::SmallInput,
-        //        )
-        //    },
-        //);
+        group.bench_function(
+            BenchmarkId::new("vec0sf_src_rw_into_raw", n_elems),
+            |b| {
+                b.iter_batched(
+                    || {
+                        let cat = vec0sf::get_cat();
+                        let cat_vtable = core::ptr::metadata(&*cat);
+                        (new_0sf_vec(*n_elems), cat_vtable)
+                    },
+                    move |(vec, cat_vtable)| {
+                        std::hint::black_box(vec0sf::run_src_rw_into_raw(&vec, cat_vtable))
+                    },
+                    BatchSize::SmallInput,
+                )
+            },
+        );
         group.bench_function(
             BenchmarkId::new("vec0sf_src_rw_transmutes", n_elems),
             |b| {
@@ -330,22 +330,22 @@ fn bench_vec2sf(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("vec2sf_not_rw", n_elems), |b| {
             b.iter(|| std::hint::black_box(vec2sf::run_not_rw(&vec)))
         });
-        //group.bench_function(
-        //    BenchmarkId::new("vec2sf_src_rw_into_raw", n_elems),
-        //    |b| {
-        //        b.iter_batched(
-        //            || {
-        //                let cat = vec2sf::get_cat();
-        //                let cat_vtable = core::ptr::metadata(&*cat);
-        //                (new_2sf_vec(*n_elems), cat_vtable)
-        //            },
-        //            move |(vec, cat_vtable)| {
-        //                std::hint::black_box(vec2sf::run_src_rw_into_raw(&vec, cat_vtable))
-        //            },
-        //            BatchSize::SmallInput,
-        //        )
-        //    },
-        //);
+        group.bench_function(
+            BenchmarkId::new("vec2sf_src_rw_into_raw", n_elems),
+            |b| {
+                b.iter_batched(
+                    || {
+                        let cat = vec2sf::get_cat();
+                        let cat_vtable = core::ptr::metadata(&*cat);
+                        (new_2sf_vec(*n_elems), cat_vtable)
+                    },
+                    move |(vec, cat_vtable)| {
+                        std::hint::black_box(vec2sf::run_src_rw_into_raw(&vec, cat_vtable))
+                    },
+                    BatchSize::SmallInput,
+                )
+            },
+        );
         group.bench_function(
             BenchmarkId::new("vec2sf_src_rw_transmutes", n_elems),
             |b| {
@@ -491,7 +491,7 @@ fn bench_visitor2sf(c: &mut Criterion) {
             BatchSize::SmallInput,
         )
     });
-    /*group.bench_function("visitor2sf_src_rw_transmutes", |b| {
+    group.bench_function("visitor2sf_src_rw_transmutes", |b| {
         b.iter_batched(
             || {
                 let animal = visitor2sf::get_animal(rand::rng().random_range(..2usize));
@@ -505,7 +505,7 @@ fn bench_visitor2sf(c: &mut Criterion) {
             },
             BatchSize::SmallInput,
         )
-    });*/
+    });
     group.finish();
 }
 
@@ -621,7 +621,7 @@ fn bench_prime2sf(c: &mut Criterion) {
             BatchSize::SmallInput,
         )
     });
-    /*group.bench_function("prime2sf_src_rw_transmutes", |b| {
+    group.bench_function("prime2sf_src_rw_transmutes", |b| {
         b.iter_batched(
             || {
                 let animal = prime2sf::get_animal(rand::rng().random_range(..2usize));
@@ -635,7 +635,7 @@ fn bench_prime2sf(c: &mut Criterion) {
             },
             BatchSize::SmallInput,
         )
-    });*/
+    });
     group.finish();
 }
 
@@ -782,4 +782,5 @@ criterion_group! {
         bench_visitor2sf,
 }
 
-criterion_main!(og0sf_benches);
+// Dec 9: every group (all_benches; visitor0sf_import_benches is commented out above)
+criterion_main!(all_benches);

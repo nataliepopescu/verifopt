@@ -179,7 +179,7 @@ pub fn is_opaque_internal(ty: &Ty) -> bool {
 }
 
 thread_local! {
-    static CONVERT_CAST_HELPER_CACHE: RefCell<std::collections::HashMap<(usize, (u64, u64)), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(std::collections::HashMap::new());
+    static CONVERT_CAST_HELPER_CACHE: RefCell<crate::det::HashMap<(usize, (u64, u64)), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(crate::det::HashMap::default());
 }
 
 impl<'a> RvalConverter<'a> {

@@ -11,7 +11,20 @@ use rustc_public::CrateDef;
 use rustc_public::DefId;
 use rustc_public::mir::mono::Instance;
 use rustc_public::ty::{GenericArgs, Span};
-use std::collections::{HashMap, HashSet};
+/// Deterministic hash maps and sets: the Fx hasher instead of std's / im's
+/// per-process random seed. Iteration order feeds the analysis (which values
+/// and stores merge first, so where the widening thresholds trigger): with
+/// random seeds two runs of the same build diverged (Dec 8: sqlparser's
+/// largest value 1.7 M vs 48 M nodes, ripgrep / cranelift times one sample of
+/// many). Every module uses these instead of std::collections / im's.
+pub mod det {
+    pub type Build = std::hash::BuildHasherDefault<rustc_data_structures::fx::FxHasher>;
+    pub type HashMap<K, V, S = Build> = std::collections::HashMap<K, V, S>;
+    pub type HashSet<K, S = Build> = std::collections::HashSet<K, S>;
+    pub type ImHashMap<K, V> = im::HashMap<K, V, Build>;
+    pub type ImHashSet<K> = im::HashSet<K, Build>;
+}
+use det::{HashMap, HashSet};
 use std::fs;
 
 use log::debug;
@@ -66,7 +79,7 @@ pub struct SiteProvenance {
 }
 thread_local! {
     pub static SITE_PROVENANCE: std::cell::RefCell<HashMap<(DefId, usize, GenericArgs), SiteProvenance>> =
-        std::cell::RefCell::new(HashMap::new());
+        std::cell::RefCell::new(HashMap::default());
 }
 
 pub fn start_verifopt(
@@ -226,7 +239,7 @@ pub fn start_verifopt(
             compiled.len()
         );
         let unreached = sites.keys().cloned().collect();
-        return (sites.clone(), HashMap::new(), sites, String::new(), unreached);
+        return (sites.clone(), HashMap::default(), sites, String::new(), unreached);
     }
     interp.set_compiled_instances(&compiled);
     // An error that unwinds all the way here means the interpreter stopped
@@ -352,7 +365,7 @@ pub fn start_verifopt(
     // there as in rung 3, instead of the site being left alone. Sound: those
     // bounds don't depend on the analysis having seen the site.
     // VERIFOPT_NO_UNREACHED_FALLBACK=1 turns it off, to measure it.
-    let mut unreached = HashSet::new();
+    let mut unreached: HashSet<_> = HashSet::default();
     if std::env::var_os("VERIFOPT_NO_UNREACHED_FALLBACK").is_none() {
         let sites = interp.enumerate_sites(&compiled);
         let total = sites.len();

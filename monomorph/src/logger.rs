@@ -1,7 +1,7 @@
 use rustc_public::DefId;
 use rustc_public::ty::{GenericArgs, Span};
 
-use std::collections::{HashMap, HashSet};
+use crate::det::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Error, Write};
 

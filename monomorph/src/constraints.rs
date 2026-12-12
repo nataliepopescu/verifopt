@@ -16,11 +16,12 @@ use crate::sig_collect::SigVal;
 use log::{debug, warn};
 use std::io::Write;
 
-use im::HashMap as ImHashMap;
-use im::HashSet as ImHashSet;
+use crate::det::ImHashMap;
+use crate::det::ImHashSet;
 use indexmap::IndexSet;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+use crate::det::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::hash::BuildHasherDefault;
 use std::rc::{Rc, Weak};
@@ -86,7 +87,7 @@ pub mod hc_stats {
     counters!(
         EQ_CALLS, EQ_PTR, EQ_SHALLOW_NE, EQ_DEEP, EQ_PAIR_HIT, EQ_DEEP_TRUE, EQ_DEEP_FALSE,
         APPEND_CALLS, APPEND_PTR, APPEND_SAME_CONTENT, APPEND_DISJUNCTS, APPEND_SAME_CONTENT_DISJUNCTS,
-        PUSH_CALLS, PUSH_PRESENT, PUSH_PRESENT_PROV_DIFF, PUSH_FIELD_MERGES, FIELD_MERGE_TRIES,
+        PUSH_CALLS, PUSH_PRESENT, PUSH_PRESENT_PROV_DIFF, PUSH_FIELD_MERGES, FIELD_MERGE_TRIES, MERGE_NOTHING_NEW,
         EQ_TRUE_PROV_DIFF, APPEND_SAME_CONTENT_PROV_DIFF,
         HASH_COMPUTED, HASH_ELEMS, INTERN_HITS, INTERN_NEW,
         FLATTEN_CALLS, FLATTEN_REPEAT, FLATTEN_OUT_EMPTY, FLATTEN_REPEAT_EMPTY,
@@ -327,16 +328,23 @@ fn merge_group_at(members: &[&Constraint], p: FieldPos) -> Constraint {
 /// the i-th absorbed set). The sets are compact themselves, so a first-pass
 /// merge needs members of two origins: other classes are skipped without
 /// merging. After a merge every member counts as its own origin.
+// The group is borrowed until something merges (most calls merge nothing and
+// used to clone every member first, Dec 8: sqlparser's FSA spent ~35% of its
+// time in malloc / free); a merge then builds the next set by moving the
+// members it keeps instead of cloning them all again.
 fn compact_group(members: &[Constraint], origin: &[u32]) -> Option<Vec<Constraint>> {
-    let mut cur: Vec<Constraint> = members.to_vec();
+    let mut owned: Option<Vec<Constraint>> = None;
     let mut origin: Vec<u32> = origin.to_vec();
     let mut changed_any = false;
     let mixed = |cl: &[usize], origin: &[u32]| cl.iter().any(|&i| origin[i] != origin[cl[0]]);
     loop {
         let mut changed = false;
-        let positions: std::collections::BTreeSet<FieldPos> = cur.iter().flat_map(field_positions).collect();
-        let mut hashes: Vec<(u64, Vec<(FieldPos, u64)>)> = cur.iter().map(field_hashes).collect();
+        let positions: std::collections::BTreeSet<FieldPos> =
+            owned.as_deref().unwrap_or(members).iter().flat_map(field_positions).collect();
+        let mut hashes: Vec<(u64, Vec<(FieldPos, u64)>)> =
+            owned.as_deref().unwrap_or(members).iter().map(field_hashes).collect();
         for p in positions {
+            let cur: &[Constraint] = owned.as_deref().unwrap_or(members);
             // candidates by everything but p, then exact classes within a bucket
             let mut buckets: HashMap<u64, Vec<usize>, PassBuild> = HashMap::default();
             let mut order: Vec<u64> = Vec::new();
@@ -350,7 +358,10 @@ fn compact_group(members: &[Constraint], origin: &[u32]) -> Option<Vec<Constrain
                     Vec::new()
                 }).push(i);
             }
-            let mut replaced: Vec<Option<Constraint>> = Vec::new();
+            // merged groups' leader -> the merged disjunct; the other members of
+            // a merged group are dropped
+            let mut merged_into: HashMap<usize, Constraint, PassBuild> = HashMap::default();
+            let mut dropped: Vec<bool> = Vec::new();
             for h in order {
                 let bucket = &buckets[&h];
                 if bucket.len() < 2 || !mixed(bucket, &origin) {
@@ -364,21 +375,28 @@ fn compact_group(members: &[Constraint], origin: &[u32]) -> Option<Vec<Constrain
                     }
                 }
                 for cl in classes.into_iter().filter(|cl| cl.len() > 1 && mixed(cl, &origin)) {
-                    if replaced.is_empty() {
-                        replaced = cur.iter().cloned().map(Some).collect();
+                    if dropped.is_empty() {
+                        dropped = vec![false; cur.len()];
                     }
                     hc_stats::bump(&hc_stats::PUSH_FIELD_MERGES, cl.len() as u64 - 1);
                     let group: Vec<&Constraint> = cl.iter().map(|&i| &cur[i]).collect();
-                    let merged = merge_group_at(&group, p);
-                    replaced[cl[0]] = Some(merged);
+                    merged_into.insert(cl[0], merge_group_at(&group, p));
                     for &i in &cl[1..] {
-                        replaced[i] = None;
+                        dropped[i] = true;
                     }
                 }
             }
-            if !replaced.is_empty() {
-                cur = replaced.into_iter().flatten().collect();
-                hashes = cur.iter().map(field_hashes).collect();
+            if !dropped.is_empty() {
+                let keep = |(i, c): (usize, Constraint)| {
+                    if dropped[i] { None } else { Some(merged_into.remove(&i).unwrap_or(c)) }
+                };
+                let next: Vec<Constraint> = match owned.take() {
+                    Some(v) => v.into_iter().enumerate().filter_map(keep).collect(),
+                    None => members.iter().cloned().enumerate().filter_map(keep).collect(),
+                };
+                hashes = next.iter().map(field_hashes).collect();
+                owned = Some(next);
+                let cur: &[Constraint] = owned.as_deref().unwrap();
                 origin = (0..cur.len() as u32).collect();
                 changed = true;
             }
@@ -388,7 +406,7 @@ fn compact_group(members: &[Constraint], origin: &[u32]) -> Option<Vec<Constrain
         }
         changed_any = true;
     }
-    changed_any.then_some(cur)
+    changed_any.then(|| owned.expect("a merge made the set owned"))
 }
 
 /// `value`, widened (ADT fields / captures dropped, recorded under `cause`)
@@ -463,13 +481,17 @@ pub struct ScopeData(pub Instance, pub GenericArgs, pub CallContext);
 /// vectors), hashing and comparing them was most of ripgrep's time once
 /// values were interned. Reads go through Deref (`scope.0`, `.1`, `.2` as
 /// before); build one with `ScopeId::new`.
+// Hashed by its interning sequence number, not its address (Dec 8): the
+// address changes from run to run, and so did the iteration order of every
+// map keyed by scopes - and with it the analysis (merge order, widening).
 #[derive(Clone, Copy)]
 pub struct ScopeId {
     data: &'static ScopeData,
+    seq: u32,
 }
 
 thread_local! {
-    static SCOPES: RefCell<HashMap<&'static ScopeData, ScopeId>> = RefCell::new(HashMap::new());
+    static SCOPES: RefCell<HashMap<&'static ScopeData, ScopeId>> = RefCell::new(HashMap::default());
 }
 
 impl ScopeId {
@@ -480,7 +502,8 @@ impl ScopeId {
                 return *id;
             }
             let data: &'static ScopeData = Box::leak(Box::new(key));
-            let id = ScopeId { data };
+            let seq = t.borrow().len() as u32;
+            let id = ScopeId { data, seq };
             t.borrow_mut().insert(data, id);
             id
         })
@@ -507,7 +530,7 @@ impl PartialEq for ScopeId {
 impl Eq for ScopeId {}
 impl Hash for ScopeId {
     fn hash<H: Hasher>(&self, s: &mut H) {
-        s.write_usize(self.data as *const ScopeData as usize);
+        s.write_u32(self.seq);
     }
 }
 
@@ -934,7 +957,7 @@ impl Constraints {
     /// them. The set is written back once, a merged group at the place of
     /// its first member.
     fn absorb<'a>(&mut self, others: impl Iterator<Item = &'a Constraints>) {
-        let mut touched: HashSet<u64> = HashSet::new();
+        let mut touched: HashSet<u64> = HashSet::default();
         // the absorbed set each new disjunct came from (1-based; 0: the target)
         let mut origin_of: HashMap<*const NodeData, u32, PassBuild> = HashMap::default();
         {
@@ -964,13 +987,13 @@ impl Constraints {
         if touched.is_empty() {
             return;
         }
-        let mut groups: HashMap<u64, (Vec<Constraint>, Vec<u32>)> = HashMap::new();
+        let mut groups: HashMap<u64, (Vec<Constraint>, Vec<u32>)> = HashMap::default();
         for c in self.inner.iter().filter(|c| touched.contains(&c.shape)) {
             let g = groups.entry(c.shape).or_default();
             g.1.push(origin_of.get(&(&**c as *const NodeData)).copied().unwrap_or(0));
             g.0.push(c.clone());
         }
-        let mut replacement: HashMap<u64, Vec<Constraint>> = HashMap::new();
+        let mut replacement: HashMap<u64, Vec<Constraint>> = HashMap::default();
         for (shape, (members, origin)) in groups {
             // all from one (compact) set: nothing merges
             if origin.iter().all(|o| *o == origin[0]) {
@@ -1601,7 +1624,7 @@ where
     // Also at power-of-two sizes, as before: early on, while the caches are
     // small, that purges more often than every PURGE_EVERY insertions.
     const PURGE_EVERY: u64 = 1 << 14;
-    thread_local!(static INSERTS: RefCell<HashMap<usize, u64>> = RefCell::new(HashMap::new()));
+    thread_local!(static INSERTS: RefCell<HashMap<usize, u64>> = RefCell::new(HashMap::default()));
     let purge = INSERTS.with(|m| {
         let mut m = m.borrow_mut();
         let n = m.entry(&*cache as *const HashMap<_, _> as usize).or_default();
@@ -1622,22 +1645,22 @@ pub fn hash_val<T: Hash>(val: &T) -> u64 {
 }
 
 thread_local! {
-    static CONSTRAINTS_SIZE_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, usize)>> = RefCell::new(HashMap::new());
-    static CONTAINS_PARAM_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, bool)>> = RefCell::new(HashMap::new());
-    static WIDEN_CONSTRAINTS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
-    static WIDEN_SCALARS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
+    static CONSTRAINTS_SIZE_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, usize)>> = RefCell::new(HashMap::default());
+    static CONTAINS_PARAM_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, bool)>> = RefCell::new(HashMap::default());
+    static WIDEN_CONSTRAINTS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::default());
+    static WIDEN_SCALARS_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::default());
     // Real cache (not diagnostic) - flatten_all's own output, keyed on the
     // same Rc identity the diagnostic above confirmed is redundant ~99.96%
     // of the time. Separate from FLATTEN_ALL_SEEN, which stays purely as a
     // hit-rate counter so we can confirm this cache is actually paying off.
-    static FLATTEN_ALL_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
+    static FLATTEN_ALL_CACHE: RefCell<HashMap<(usize, ()), (Weak<NodeSet>, Constraints)>> = RefCell::new(HashMap::default());
     // Diagnostic only (no caching/behavior change): tracks whether flatten_all
     // is repeatedly called on the *same* underlying Rc<NodeSet>
     // (same allocation, confirmed still alive via Weak::upgrade - not just a
     // reused address) - a high hit rate would mean flatten_all is a strong
     // candidate for the same memoize_by_rc treatment already used above.
     static FLATTEN_ALL_SEEN: RefCell<HashMap<usize, Weak<NodeSet>>> =
-        RefCell::new(HashMap::new());
+        RefCell::new(HashMap::default());
     static FLATTEN_ALL_HITS: Cell<u64> = Cell::new(0);
     static FLATTEN_ALL_MISSES: Cell<u64> = Cell::new(0);
     // project_value's result for a value (by Rc identity), a field path and
@@ -1646,7 +1669,7 @@ thread_local! {
     // values, merges for minutes - though the base usually hasn't changed
     // since the last read of that path.
     static PROJECT_VALUE_CACHE: RefCell<HashMap<(usize, (Vec<ProjectionElem>, bool)), (Weak<NodeSet>, Option<Constraints>)>> =
-        RefCell::new(HashMap::new());
+        RefCell::new(HashMap::default());
 }
 
 /// Diagnostics (VERIFOPT_CACHE_SIZES): entries / dead entries (key dropped)
@@ -1774,7 +1797,7 @@ pub fn adt_histogram(
     if let Some(h) = memo.get(&key) {
         return h.clone();
     }
-    let mut h: HashMap<String, usize> = HashMap::new();
+    let mut h: HashMap<String, usize> = HashMap::default();
     let add = |h: &mut HashMap<String, usize>, sub: &HashMap<String, usize>| {
         for (k, v) in sub {
             *h.entry(k.clone()).or_default() += v;
@@ -1837,7 +1860,7 @@ pub fn adt_histogram(
         }
     }
     for c in cs.inner.iter() {
-        let mut sub = HashMap::new();
+        let mut sub: HashMap<_, _> = HashMap::default();
         one(c, &mut sub, memo);
         add(&mut h, &sub);
     }
@@ -2262,14 +2285,14 @@ impl Context {
     pub fn new(cstore: ConstraintStore) -> Context {
         Self {
             cstore,
-            bb_written_places: HashMap::new(),
+            bb_written_places: HashMap::default(),
         }
     }
 
     pub fn empty() -> Context {
         Self {
             cstore: ConstraintStore::new(),
-            bb_written_places: HashMap::new(),
+            bb_written_places: HashMap::default(),
         }
     }
 
@@ -2724,7 +2747,7 @@ thread_local! {
 
 /// A loop fixpoint begins: a new set of widened variables.
 pub fn loop_widened_begin() {
-    LOOP_WIDENED.with(|w| w.borrow_mut().push(HashSet::new()));
+    LOOP_WIDENED.with(|w| w.borrow_mut().push(HashSet::default()));
 }
 
 /// The loop fixpoint ends: its widened variables take writes again.
@@ -2760,7 +2783,7 @@ fn loop_widened_write(scope: &VOID, key: &MapKey) -> bool {
 /// Starts recording the scope keys mutated until the matching
 /// `loop_writes_end` (one walk of a loop fixpoint).
 pub fn loop_writes_begin() {
-    LOOP_WRITES.with(|w| w.borrow_mut().push(HashSet::new()));
+    LOOP_WRITES.with(|w| w.borrow_mut().push(HashSet::default()));
 }
 
 /// The scope keys mutated since the matching `loop_writes_begin`; an
@@ -2842,7 +2865,7 @@ impl TrackedMap {
     /// began; `local` starts empty.
     pub fn track_writes(&mut self, level: u64) {
         let all = self.dirty.as_ref().map(|d| d.all.clone()).unwrap_or_default();
-        self.dirty = Some(Dirty { level, all, local: ImHashSet::new() });
+        self.dirty = Some(Dirty { level, all, local: ImHashSet::default() });
     }
 
     /// Ends a nested simulation level: back to `origin`'s level, whose
@@ -2919,7 +2942,7 @@ impl ConstraintStore {
             .entry(scope)
             .or_default()
             .entry(place)
-            .or_insert_with(ImHashSet::new)
+            .or_insert_with(ImHashSet::default)
             .insert((to, bk));
     }
 
@@ -3021,8 +3044,8 @@ impl ConstraintStore {
     /// included), and the places it denotes (canonical_places) - see
     /// InterpPass::interp_return.
     pub fn alias_walk(&self, place: Place, scope: VOID) -> (ImHashSet<(Place, VOID)>, ImHashSet<(Place, VOID)>) {
-        let mut visited = ImHashSet::new();
-        let mut targets = ImHashSet::new();
+        let mut visited = ImHashSet::default();
+        let mut targets = ImHashSet::default();
         self.canonical_places(place, scope, &mut visited, &mut targets, 0);
         (visited, targets)
     }
@@ -3040,8 +3063,8 @@ impl ConstraintStore {
         place: Place,
         scope: VOID,
     ) -> (ImHashSet<(Place, VOID)>, ImHashSet<(Place, VOID)>) {
-        let mut results = ImHashSet::new();
-        let mut visited: ImHashSet<(Place, VOID)> = ImHashSet::new();
+        let mut results = ImHashSet::default();
+        let mut visited: ImHashSet<(Place, VOID)> = ImHashSet::default();
         let mut worklist = vec![(place, scope)];
         while let Some(cur) = worklist.pop() {
             if visited.contains(&cur) {
@@ -3068,8 +3091,8 @@ impl ConstraintStore {
     fn write_targets(&self, scope: &VOID, key: &MapKey, value: &MapValue) -> Vec<(VOID, MapKey)> {
         match key {
             MapKey::Var(place) => {
-                let mut visited = ImHashSet::new();
-                let mut targets = ImHashSet::new();
+                let mut visited = ImHashSet::default();
+                let mut targets = ImHashSet::default();
                 self.canonical_places(place.clone(), scope.clone(), &mut visited, &mut targets, 0);
                 crate::write_log::record_write(visited.iter(), value);
                 targets.into_iter().map(|(p, s)| (s, MapKey::Var(p))).collect()
@@ -3085,8 +3108,8 @@ impl ConstraintStore {
     pub fn scoped_get(&self, scope: &VOID, key: &MapKey, is_closure: bool) -> Option<MapValue> {
         let targets: Vec<(VOID, MapKey)> = match key {
             MapKey::Var(place) => {
-                let mut visited = ImHashSet::new();
-                let mut out = ImHashSet::new();
+                let mut visited = ImHashSet::default();
+                let mut out = ImHashSet::default();
                 self.canonical_places(place.clone(), scope.clone(), &mut visited, &mut out, 0);
                 out.into_iter().map(|(p, s)| (s, MapKey::Var(p))).collect()
             }
@@ -3453,7 +3476,7 @@ pub fn size_histogram(cs: &Constraints, top: usize) -> String {
             let lv = &mut l[depth];
             lv.sets += 1;
             lv.max_set = lv.max_set.max(cs.inner.len());
-            let mut defs: HashMap<String, usize> = HashMap::new();
+            let mut defs: HashMap<String, usize> = HashMap::default();
             for c in cs.inner.iter() {
                 let key = match &c.cfc {
                     Some(RunningConstraint::Adt(d, ..)) => d.0.name(),
@@ -3514,7 +3537,7 @@ pub fn size_histogram(cs: &Constraints, top: usize) -> String {
             _ => {}
         }
     }
-    let mut counts = HashMap::new();
+    let mut counts: HashMap<_, _> = HashMap::default();
     let mut max_depth = 0;
     walk_cs(cs, 0, &mut counts, &mut max_depth);
     let mut v: Vec<(String, usize)> = counts.into_iter().collect();
@@ -3595,8 +3618,8 @@ fn flatten_nested(c: &Constraint, out: &mut Constraints) {
     let hit = c.node.flat.get().is_some();
     let flat = c.node.flat.get_or_init(|| {
         let mut f = Constraints::new();
-        let root = Constraint { node: c.node.clone(), prov: TagProv::Tags(HashSet::new()) };
-        flatten_nested_seen(&root, &mut f, &mut HashSet::new());
+        let root = Constraint { node: c.node.clone(), prov: TagProv::Tags(HashSet::default()) };
+        flatten_nested_seen(&root, &mut f, &mut HashSet::default());
         f
     });
     hc_stats::bump(&hc_stats::FLATTEN_CALLS, 1);
@@ -3761,15 +3784,15 @@ pub fn project_value(
 // every read sees its current value, through the same alias resolution as
 // other places. The scope's store is part of the flow-sensitive context.
 thread_local! {
-    static STATIC_SCOPES: RefCell<HashMap<Instance, DefId>> = RefCell::new(HashMap::new());
+    static STATIC_SCOPES: RefCell<HashMap<Instance, DefId>> = RefCell::new(HashMap::default());
     /// Each static's fingerprint (store_fingerprint) right after its
     /// starting value was materialized - the value a context without one
     /// would materialize (reads_fresh).
-    static INITIAL_FINGERPRINTS: RefCell<HashMap<DefId, u64>> = RefCell::new(HashMap::new());
+    static INITIAL_FINGERPRINTS: RefCell<HashMap<DefId, u64>> = RefCell::new(HashMap::default());
     /// Statics no execution can change (immutable allocation, no interior
     /// mutability - InterpPass::static_get_constraints' `frozen`): never
     /// recorded as read, so no memo entry depends on them.
-    static FROZEN_STATICS: RefCell<HashSet<DefId>> = RefCell::new(HashSet::new());
+    static FROZEN_STATICS: RefCell<HashSet<DefId>> = RefCell::new(HashSet::default());
     /// Set while a context's first value for a static is stored
     /// (materialize_static).
     static MATERIALIZING: Cell<bool> = const { Cell::new(false) };
@@ -3778,8 +3801,8 @@ thread_local! {
 thread_local! {
     /// (scope, local) pairs drop_scope_locals removed (only recorded with
     /// VERIFOPT_CHECK_DROPPED), and the pairs whose later read was reported.
-    static DROPPED_LOCALS: RefCell<HashSet<(BaseScopeId, usize)>> = RefCell::new(HashSet::new());
-    static DROPPED_READS_REPORTED: RefCell<HashSet<(BaseScopeId, usize)>> = RefCell::new(HashSet::new());
+    static DROPPED_LOCALS: RefCell<HashSet<(BaseScopeId, usize)>> = RefCell::new(HashSet::default());
+    static DROPPED_READS_REPORTED: RefCell<HashSet<(BaseScopeId, usize)>> = RefCell::new(HashSet::default());
     /// Entries drop_scope_locals removed (diagnostics, `[verifopt memory extra]`).
     static DROPPED_COUNT: Cell<u64> = const { Cell::new(0) };
     /// Reports waiting for InterpPass::explain_dropped_reads (it has the body).

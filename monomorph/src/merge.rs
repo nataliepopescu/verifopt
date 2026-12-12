@@ -25,6 +25,17 @@ fn note_merge_size(merged: &Constraints, scope: Option<&VOID>) {
         m.set(m.get() + 1);
         m.get()
     });
+    // VERIFOPT_TRACE_MERGES=N: the first N merges (scope, disjuncts, size, scopes interned so far),
+    // to diff two runs and find where they diverge (determinism checks, Dec 9).
+    if n <= crate::knob!("VERIFOPT_TRACE_MERGES", 0) as u64 {
+        log::warn!(
+            "[verifopt merge] {n} {} d={} size={} scopes={}",
+            scope.map(|s| s.0.name()).unwrap_or_default(),
+            merged.inner.len(),
+            crate::constraints::constraints_size(merged),
+            crate::constraints::ScopeId::count()
+        );
+    }
     if n >= 4096 && n.is_power_of_two() && crate::constraints::hc_stats::on() {
         let secs = START.with(|s| s.elapsed().as_secs());
         log::warn!("[verifopt hcstats] merges={n} elapsed={secs}s scopes={} {}", crate::constraints::ScopeId::count(), crate::constraints::hc_stats::report());
@@ -52,6 +63,19 @@ fn merge_constraints(
     new_constraints: &Constraints,
     timing: Option<(&InterpPass, &VOID)>,
 ) -> Constraints {
+    // Nothing new: the same shared set, or every incoming disjunct already
+    // present with its provenance covered - the merge would give the current
+    // value back, so skip append's batch compaction over the whole set (Dec 8:
+    // sqlparser's FSA spent most of its time merging locals' large values on
+    // assignment, re-walked loops assigning what they already hold).
+    if std::rc::Rc::ptr_eq(&cur_constraints.inner, &new_constraints.inner)
+        || new_constraints.inner.iter().all(|c| {
+            cur_constraints.inner.get(c).is_some_and(|e| e.prov.covers(&c.prov))
+        })
+    {
+        crate::constraints::hc_stats::bump(&crate::constraints::hc_stats::MERGE_NOTHING_NEW, 1);
+        return cur_constraints.clone();
+    }
     let mut merged = cur_constraints.clone();
     let append_guard =
         timing.map(|(pass, scope)| pass.timing_span(TimingCat::TermMergeConstraintsAppend, scope));

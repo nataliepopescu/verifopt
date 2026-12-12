@@ -13,7 +13,8 @@ extern crate rustc_interface;
 extern crate rustc_middle;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
+use crate::det::{HashMap, HashSet};
 use std::io::Write;
 
 use rustc_interface::interface::Compiler;
@@ -54,13 +55,13 @@ pub fn recording() -> bool {
 thread_local! {
     /// Per walked instance, the blocks its walks visited (interp.rs
     /// visit_body).
-    static WALKED: RefCell<HashMap<FnKey, HashSet<usize>>> = RefCell::new(HashMap::new());
+    static WALKED: RefCell<HashMap<FnKey, HashSet<usize>>> = RefCell::new(HashMap::default());
     /// Per site: (category, sub-category), for the stats' `Missed:` lines.
-    pub static MISSED: RefCell<HashMap<SiteKey, (usize, String)>> = RefCell::new(HashMap::new());
+    pub static MISSED: RefCell<HashMap<SiteKey, (usize, String)>> = RefCell::new(HashMap::default());
     /// Sites whose set the caller-completeness rule replaced (rewrite.rs),
     /// with the cause of the unanalyzed path into their function, for the
     /// stats' `Callers:` lines.
-    pub static INCOMPLETE: RefCell<HashMap<SiteKey, String>> = RefCell::new(HashMap::new());
+    pub static INCOMPLETE: RefCell<HashMap<SiteKey, String>> = RefCell::new(HashMap::default());
 }
 
 /// A block of `inst` was walked.
@@ -113,7 +114,7 @@ pub fn attribute<'tcx>(
     // Propagate: nearest frontier edge first, then the lower category.
     let mut frontier = frontier;
     frontier.sort_by(|a, b| a.1.cmp(&b.1));
-    let mut label: HashMap<usize, Cause> = HashMap::new();
+    let mut label: HashMap<usize, Cause> = HashMap::default();
     let mut queue: VecDeque<usize> = VecDeque::new();
     for (n, c) in frontier {
         if !label.contains_key(&n) {
@@ -133,7 +134,7 @@ pub fn attribute<'tcx>(
     }
     let baseline_mode = baseline.is_some();
     // Classify the sites.
-    let mut out: HashMap<SiteKey, (usize, String)> = HashMap::new();
+    let mut out: HashMap<SiteKey, (usize, String)> = HashMap::default();
     for key in targets.keys() {
         let caller: FnKey = (key.0, key.2.clone());
         let c = if !unreached.contains(key) {
@@ -213,7 +214,7 @@ pub fn incomplete_callers<'tcx>(
     let Frontier { funcs, mut frontier, succ, .. } = frontier(graph, targets, unreached, None);
     frontier.retain(|(_, c)| matches!(c.0, 2 | 3 | 4 | 5 | 7));
     frontier.sort_by(|a, b| a.1.cmp(&b.1));
-    let mut label: HashMap<usize, String> = HashMap::new();
+    let mut label: HashMap<usize, String> = HashMap::default();
     let mut queue: VecDeque<usize> = VecDeque::new();
     for (n, c) in frontier {
         if !label.contains_key(&n) {
@@ -250,7 +251,7 @@ fn frontier<'tcx>(
     let index: HashMap<FnKey, usize> = funcs.iter().enumerate().filter_map(|(i, k)| Some((k.clone()?, i))).collect();
     let baseline_mode = baseline.is_some();
     let mut walked: HashMap<FnKey, HashSet<usize>> = match baseline {
-        Some(reached) => reached.iter().map(|k| (k.clone(), HashSet::new())).collect(),
+        Some(reached) => reached.iter().map(|k| (k.clone(), HashSet::default())).collect(),
         None => WALKED.with(|w| w.borrow().clone()),
     };
     // A closure the interpreter reached through a dispatch is keyed with the
@@ -261,7 +262,7 @@ fn frontier<'tcx>(
     // reached by dispatch looked unwalked - "walked with other generic args"
     // - and its callees incomplete.)
     {
-        let mut by_def: HashMap<DefId, Vec<(GenericArgs, HashSet<usize>)>> = HashMap::new();
+        let mut by_def: HashMap<DefId, Vec<(GenericArgs, HashSet<usize>)>> = HashMap::default();
         for ((d, a), b) in &walked {
             by_def.entry(*d).or_default().push((a.clone(), b.clone()));
         }
@@ -272,7 +273,7 @@ fn frontier<'tcx>(
             let mut blocks: Option<HashSet<usize>> = None;
             for (wa, wb) in by_def.get(&k.0).into_iter().flatten() {
                 if wa.0.len() > k.1.0.len() && wa.0[..k.1.0.len()] == k.1.0[..] {
-                    blocks.get_or_insert_with(HashSet::new).extend(wb.iter().copied());
+                    blocks.get_or_insert_with(HashSet::default).extend(wb.iter().copied());
                 }
             }
             if let Some(b) = blocks {
@@ -423,7 +424,7 @@ fn frontier<'tcx>(
         frontier.push((to, cause));
     }
     // Successors, for the propagation.
-    let mut succ: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut succ: HashMap<usize, Vec<usize>> = HashMap::default();
     for (from, _, to, _) in &graph.calls {
         succ.entry(*from).or_default().push(*to);
     }

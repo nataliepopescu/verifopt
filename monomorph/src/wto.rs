@@ -100,6 +100,13 @@ pub struct BBDeps {
     /// A loop fixpoint's walk state (InterpPass::visit_body); ignored by
     /// equality.
     pub loop_state: LoopState,
+    /// Blocks on a cycle of the CFG (all edges, pruned or not): computed once
+    /// per body in new() (strongly connected components), shared like
+    /// `blocks`. in_cycle used to search the CFG on every call, and
+    /// visit_body asks it for every block of every walk - quadratic in the
+    /// body size per walk (Dec 8: cranelift's ISLE lowering, sqlparser's
+    /// tokenizer).
+    pub cyclic: Rc<Vec<bool>>,
 }
 
 /// The walk state of a body walked to a loop fixpoint: whether it is, which
@@ -130,7 +137,9 @@ impl BBDeps {
             final_ret: None,
             dead_edges: HashSet::default(),
             loop_state: LoopState::default(),
+            cyclic: Rc::new(Vec::new()),
         };
+        bb_deps.cyclic = Rc::new(Self::cyclic_blocks(&bb_deps.blocks));
 
         //debug!("%%%%%");
         //debug!("total bbs: {:?}", body.blocks.len());
@@ -300,17 +309,72 @@ impl BBDeps {
     /// Whether `bb` lies on a cycle of the CFG (can reach itself), ignoring
     /// pruned edges.
     pub fn in_cycle(&self, bb: usize) -> bool {
-        let mut seen: HashSet<usize> = HashSet::default();
-        let mut stack: Vec<usize> = self.blocks[bb].terminator.successors();
-        while let Some(b) = stack.pop() {
-            if b == bb {
-                return true;
+        self.cyclic.get(bb).copied().unwrap_or(false)
+    }
+
+    /// For each block, whether it lies on a cycle: in a strongly connected
+    /// component of more than one block, or with an edge to itself.
+    /// Iterative Tarjan (bodies can have thousands of blocks).
+    fn cyclic_blocks(blocks: &[BasicBlock]) -> Vec<bool> {
+        let n = blocks.len();
+        let succs: Vec<Vec<usize>> = blocks.iter().map(|b| b.terminator.successors()).collect();
+        let (mut index, mut low, mut on_stack) = (vec![usize::MAX; n], vec![0; n], vec![false; n]);
+        let (mut stack, mut cyclic, mut next) = (Vec::new(), vec![false; n], 0);
+        for root in 0..n {
+            if index[root] != usize::MAX {
+                continue;
             }
-            if seen.insert(b) {
-                stack.extend(self.blocks[b].terminator.successors());
+            // (block, index of its next successor to look at)
+            let mut work = vec![(root, 0usize)];
+            index[root] = next;
+            low[root] = next;
+            next += 1;
+            stack.push(root);
+            on_stack[root] = true;
+            while let Some(&mut (v, ref mut i)) = work.last_mut() {
+                if let Some(&w) = succs[v].get(*i) {
+                    *i += 1;
+                    if w >= n {
+                        continue;
+                    }
+                    if w == v {
+                        cyclic[v] = true;
+                    }
+                    if index[w] == usize::MAX {
+                        index[w] = next;
+                        low[w] = next;
+                        next += 1;
+                        stack.push(w);
+                        on_stack[w] = true;
+                        work.push((w, 0));
+                    } else if on_stack[w] {
+                        low[v] = low[v].min(index[w]);
+                    }
+                } else {
+                    work.pop();
+                    if let Some(&(u, _)) = work.last() {
+                        low[u] = low[u].min(low[v]);
+                    }
+                    if low[v] == index[v] {
+                        let mut comp = Vec::new();
+                        loop {
+                            let w = stack.pop().unwrap();
+                            on_stack[w] = false;
+                            comp.push(w);
+                            if w == v {
+                                break;
+                            }
+                        }
+                        if comp.len() > 1 {
+                            for w in comp {
+                                cyclic[w] = true;
+                            }
+                        }
+                    }
+                }
             }
         }
-        false
+        cyclic
     }
 
     pub fn mark_visited(&mut self, bb: usize, cur_scope: &VOID) {

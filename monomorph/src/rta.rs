@@ -35,7 +35,7 @@ extern crate rustc_public;
 extern crate rustc_span;
 extern crate rustc_verifopt;
 
-use std::collections::HashMap;
+use crate::det::HashMap;
 
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::{Instance, TyCtxt, TypingEnv};
@@ -146,7 +146,7 @@ fn shared_roots<'tcx>(
 
 pub fn run<'tcx>(compiler: &Compiler, tcx: TyCtxt<'tcx>, entry_func: &str, shapes: &ShapeRegistry) -> RtaResult {
     let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
-    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new(), reached: Vec::new() };
+    let mut result = RtaResult { sites: HashMap::default(), poisoned: HashMap::default(), reached: Vec::new() };
     let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
         eprintln!("verifopt: RTA: no entry point; every site keeps its CHA candidates");
         return result;
@@ -248,10 +248,10 @@ pub fn run_fallback<'tcx>(
     shapes: &ShapeRegistry,
 ) -> (RtaResult, DynTypes<'tcx>) {
     let options = rupta::util::options::AnalysisOptions { entry_func: entry_func.to_string(), ..Default::default() };
-    let mut result = RtaResult { sites: HashMap::new(), poisoned: HashMap::new(), reached: Vec::new() };
+    let mut result = RtaResult { sites: HashMap::default(), poisoned: HashMap::default(), reached: Vec::new() };
     let Some(mut acx) = rupta::mir::analysis_context::AnalysisContext::new(&compiler.sess, tcx, options) else {
         eprintln!("verifopt: fallback RTA: no entry point; the fallback stays CHA");
-        return (result, HashMap::new());
+        return (result, HashMap::default());
     };
     let roots = shared_roots(tcx, entry_func, acx.entry_point);
     let mut rta = rupta::pre_analysis::rta::rta::RapidTypeAnalysis::new(&mut acx);

@@ -25,7 +25,7 @@ pub struct TraitStore {
     // Write> Write for &mut W`, slices, tuples, ...): no struct to key them
     // by, so they're recorded in trait_structs / struct_assoc_fns under the
     // impl's own DefId - this set tells those keys apart from ADTs.
-    pub impl_keys: std::collections::HashSet<DefId>,
+    pub impl_keys: crate::det::HashSet<DefId>,
 }
 
 impl TraitStore {

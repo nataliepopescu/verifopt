@@ -16,7 +16,7 @@ use rustc_middle::ty::TyCtxt;
 use rustc_public::{DefId, rustc_internal};
 use rustc_verifopt::{ShapeRegistry, Store, explain_unhashable, hash_args};
 
-use std::collections::HashMap; // FIXME FxHashMap for consistency?
+use crate::det::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -140,7 +140,7 @@ impl Callbacks for FsaCallbacks {
                 //   analysis models `&mut W` as W (instance manifests, RTA's
                 //   criterion): an object never turned into a `dyn Trait`
                 //   can't reach a call on one.
-                let vtables: std::collections::HashSet<(DefPathHash, DefPathHash)> = std::fs::read_dir(rustc_verifopt::manifest_dir())
+                let vtables: crate::det::HashSet<(DefPathHash, DefPathHash)> = std::fs::read_dir(rustc_verifopt::manifest_dir())
                     .into_iter()
                     .flatten()
                     .flatten()
@@ -149,14 +149,14 @@ impl Callbacks for FsaCallbacks {
                     .flat_map(|m| m.vtables)
                     .filter_map(|v| Some((v.ty?, v.trait_?)))
                     .collect();
-                let mut vtable_traits: HashMap<DefPathHash, Vec<DefPathHash>> = HashMap::new();
+                let mut vtable_traits: HashMap<DefPathHash, Vec<DefPathHash>> = HashMap::default();
                 for (ty, tr) in &vtables {
                     vtable_traits.entry(*ty).or_default().push(*tr);
                 }
                 // `sub` is `sup` or has it among its supertraits (transitively).
                 let is_subtrait = |sub: rustc_span::def_id::DefId, sup: rustc_span::def_id::DefId| -> bool {
                     let mut stack = vec![sub];
-                    let mut seen = std::collections::HashSet::new();
+                    let mut seen: crate::det::HashSet<_> = crate::det::HashSet::default();
                     while let Some(t) = stack.pop() {
                         if t == sup {
                             return true;
@@ -332,7 +332,7 @@ impl Callbacks for FsaCallbacks {
                     let (r, t) = crate::rta::run_fallback(compiler, tcx, &self.options.entry_func, &SHAPES);
                     (Some(r), t)
                 } else {
-                    (None, HashMap::new())
+                    (None, HashMap::default())
                 };
                 let lookup_cache: std::cell::RefCell<HashMap<(DefId, rustc_public::ty::GenericArgs), Option<Vec<(DefId, Option<rustc_public::ty::GenericArgs>, bool)>>>> =
                     Default::default();
@@ -361,7 +361,7 @@ impl Callbacks for FsaCallbacks {
                 if crate::missed::enabled() && analysis_runs {
                     crate::missed::attribute(compiler, tcx, &self.options.entry_func, &targets, &unreached, None);
                 }
-                let mut rta_exact = HashMap::new();
+                let mut rta_exact: HashMap<_, _> = HashMap::default();
                 // The baseline's reached functions (missed.rs).
                 let mut baseline_reached = Vec::new();
                 // After the analysis: a site it left at CHA (its functions are
@@ -372,7 +372,7 @@ impl Callbacks for FsaCallbacks {
                 // where the analysis is narrower (or knows targets RTA doesn't)
                 // keeps the analysis's set.
                 if let Some(fb) = fallback_sites {
-                    let fns = |v: &[(DefId, Option<rustc_public::ty::GenericArgs>)]| -> std::collections::HashSet<DefId> {
+                    let fns = |v: &[(DefId, Option<rustc_public::ty::GenericArgs>)]| -> crate::det::HashSet<DefId> {
                         v.iter().map(|(d, _)| *d).collect()
                     };
                     // Caller completeness (missed::incomplete_callers): a site
@@ -384,14 +384,14 @@ impl Callbacks for FsaCallbacks {
                     // analysis's, else the analysis's plus RTA's or CHA's.
                     // `VERIFOPT_TRUST_CALLERS=1`: off (the earlier behaviour).
                     let incomplete = if std::env::var_os("VERIFOPT_TRUST_CALLERS").is_some() {
-                        HashMap::new()
+                        HashMap::default()
                     } else {
                         crate::missed::incomplete_callers(compiler, tcx, &self.options.entry_func, &targets, &unreached).unwrap_or_default()
                     };
                     let incomplete_why = |key: &(DefId, usize, rustc_public::ty::GenericArgs)| incomplete.get(&(key.0, key.2.clone())).cloned();
-                    let mut changed: HashMap<(DefId, usize, rustc_public::ty::GenericArgs), String> = HashMap::new();
+                    let mut changed: HashMap<(DefId, usize, rustc_public::ty::GenericArgs), String> = HashMap::default();
                     let (mut taken, mut by_callers) = (0usize, 0usize);
-                    let mut fb_keys = std::collections::HashSet::new();
+                    let mut fb_keys: crate::det::HashSet<_> = crate::det::HashSet::default();
                     for (key, (impls, exact)) in fb.sites {
                         fb_keys.insert(key.clone());
                         let Some((span, mine)) = targets.get(&key) else { continue };
@@ -468,7 +468,7 @@ impl Callbacks for FsaCallbacks {
                         used += 1;
                     }
                     let poisoned = rta.poisoned.keys().filter(|k| targets.contains_key(*k)).count();
-                    let mut reasons: HashMap<String, usize> = HashMap::new();
+                    let mut reasons: HashMap<String, usize> = HashMap::default();
                     for why in rta.poisoned.values() {
                         let short = why.split([':', '(']).next().unwrap_or("").trim().to_string();
                         *reasons.entry(short).or_default() += 1;
@@ -563,7 +563,7 @@ impl Callbacks for FsaCallbacks {
             // Each analysis site's store key, for recording exact targets
             // after CHAmax (below).
             let mut site_keys: HashMap<(DefId, usize, rustc_public::ty::GenericArgs), rustc_verifopt::SiteKey> =
-                HashMap::new();
+                HashMap::default();
             // A baseline (VERIFOPT_RTA / VERIFOPT_RUPTA) rewrites only from its
             // own complete sets: a site it didn't reach, or couldn't list
             // completely, isn't stored (stays the dyn call) - no CHA fallback,
@@ -767,7 +767,7 @@ impl Callbacks for FsaCallbacks {
                     // among the analysis's targets; one that isn't means the analysis
                     // missed a compiled target - a bug in it. The bound is used anyway.
                     if !fallback && let Some(fsa_targets) = fsa_targets {
-                        let fsa_fns: std::collections::HashSet<Option<DefPathHash>> =
+                        let fsa_fns: crate::det::HashSet<Option<DefPathHash>> =
                             fsa_targets.iter().map(|(d, _)| to_hash(*d)).collect();
                         for (function, _) in instances {
                             if !fsa_fns.contains(&Some(*function)) {

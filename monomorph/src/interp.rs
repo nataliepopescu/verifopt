@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use crate::det::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use im::HashMap as ImHashMap;
-use im::HashSet as ImHashSet;
+use crate::det::ImHashMap;
+use crate::det::ImHashSet;
 use im::hashmap::Entry as ImEntry;
 
 use rustc_public::DefId;
@@ -472,7 +472,7 @@ pub struct InterpPass<'a> {
 }
 
 thread_local! {
-    static LIFT_TRAITOBJTYS_CACHE: RefCell<HashMap<(usize, u64), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(HashMap::new());
+    static LIFT_TRAITOBJTYS_CACHE: RefCell<HashMap<(usize, u64), (Weak<crate::constraints::NodeSet>, Constraints)>> = RefCell::new(HashMap::default());
 }
 
 #[derive(Clone, PartialEq)]
@@ -495,7 +495,7 @@ impl TagPlan {
 
             (TagPlan::Tagged(a), TagPlan::Tagged(b)) => {
                 let mut by_site: HashMap<(usize, usize), (DefId, Option<GenericArgs>)> =
-                    HashMap::new();
+                    HashMap::default();
 
                 for (bb, stmt, did, genargs) in a.iter().chain(b.iter()) {
                     match by_site.entry((*bb, *stmt)) {
@@ -539,15 +539,15 @@ impl<'a> InterpPass<'a> {
             tstore,
             converter: RvalConverter::new(tstore),
             call_context_k,
-            dispatch_targets: ImHashMap::new().into(),
-            dispatch_methods: HashMap::new().into(),
+            dispatch_targets: ImHashMap::default().into(),
+            dispatch_methods: HashMap::default().into(),
             escaped: Constraints::new().into(),
             escaped_overflow: false.into(),
-            dispatch_cha: ImHashMap::new().into(),
-            dispatch_tags: ImHashMap::new().into(),
-            wq: HashMap::new().into(),
-            summaries: HashMap::new().into(),
-            in_queue: HashSet::new().into(),
+            dispatch_cha: ImHashMap::default().into(),
+            dispatch_tags: ImHashMap::default().into(),
+            wq: HashMap::default().into(),
+            summaries: HashMap::default().into(),
+            in_queue: HashSet::default().into(),
             key_stack: Vec::new().into(),
             rec_depth: 0.into(),
             //call_count: 0.into(),
@@ -555,45 +555,45 @@ impl<'a> InterpPass<'a> {
             run_start: std::time::Instant::now(),
             main_ctxt_ptr: None.into(),
             self_time_child_accum: Vec::new().into(),
-            scope_self_time: HashMap::new().into(),
-            scope_self_time_global: HashMap::new().into(),
-            timing_global: HashMap::new().into(),
-            timing_scope: HashMap::new().into(),
-            timing_scope_global: HashMap::new().into(),
-            timing_window: HashMap::new().into(),
+            scope_self_time: HashMap::default().into(),
+            scope_self_time_global: HashMap::default().into(),
+            timing_global: HashMap::default().into(),
+            timing_scope: HashMap::default().into(),
+            timing_scope_global: HashMap::default().into(),
+            timing_window: HashMap::default().into(),
             timing_child_stack: Vec::new().into(),
-            timing_global_exclusive: HashMap::new().into(),
-            timing_scope_exclusive: HashMap::new().into(),
-            timing_scope_exclusive_global: HashMap::new().into(),
-            timing_window_exclusive: HashMap::new().into(),
-            dependencies: ImHashMap::new().into(),
-            incomplete: ImHashSet::new().into(),
-            return_walks: HashMap::new().into(),
+            timing_global_exclusive: HashMap::default().into(),
+            timing_scope_exclusive: HashMap::default().into(),
+            timing_scope_exclusive_global: HashMap::default().into(),
+            timing_window_exclusive: HashMap::default().into(),
+            dependencies: ImHashMap::default().into(),
+            incomplete: ImHashSet::default().into(),
+            return_walks: HashMap::default().into(),
             pending_return_aliases: Vec::new().into(),
-            refs_merge_conflicts: ImHashSet::new().into(),
-            exact_memo: HashMap::new().into(),
-            virtual_call_memo: HashMap::new().into(),
-            scope_epoch: HashMap::new().into(),
-            scope_exact_memo_count: HashMap::new().into(),
-            scope_summaries_count: HashMap::new().into(),
-            body_cache: HashMap::new().into(),
-            droppable_cache: HashMap::new().into(),
-            active_walks: HashMap::new().into(),
-            compiled_by_def: HashMap::new().into(),
+            refs_merge_conflicts: ImHashSet::default().into(),
+            exact_memo: HashMap::default().into(),
+            virtual_call_memo: HashMap::default().into(),
+            scope_epoch: HashMap::default().into(),
+            scope_exact_memo_count: HashMap::default().into(),
+            scope_summaries_count: HashMap::default().into(),
+            body_cache: HashMap::default().into(),
+            droppable_cache: HashMap::default().into(),
+            active_walks: HashMap::default().into(),
+            compiled_by_def: HashMap::default().into(),
             cha_expansions: RefCell::new((0, 0)),
             is_compiled: None,
-            uncompiled_dropped: RefCell::new((HashSet::new(), HashSet::new())),
+            uncompiled_dropped: RefCell::new((HashSet::default(), HashSet::default())),
             rta_lookup: None,
             rta_fallbacks: RefCell::new((0, 0)),
             dyn_resolved: RefCell::new(None),
             dyn_unknown_skip: std::cell::Cell::new(false),
             dyn_unknown_seen: std::cell::Cell::new(false),
-            resolve_cache: RefCell::new(HashMap::new()),
+            resolve_cache: RefCell::new(HashMap::default()),
             sim_levels: RefCell::new(Vec::new()),
-            wto_templates: HashMap::new().into(),
-            //param_summaries: HashMap::new().into(),
+            wto_templates: HashMap::default().into(),
+            //param_summaries: HashMap::default().into(),
             summary_build_taint_stack: Vec::new().into(),
-            building_summaries: HashSet::new().into(),
+            building_summaries: HashSet::default().into(),
         }
     }
 
@@ -925,7 +925,7 @@ impl<'a> InterpPass<'a> {
     fn droppable_locals(&self, cur_scope: &VOID, body: &Body) -> Rc<HashSet<usize>> {
         static KEEP: OnceLock<bool> = OnceLock::new();
         if *KEEP.get_or_init(|| std::env::var("VERIFOPT_KEEP_TEMPORARIES").is_ok_and(|v| v == "1")) {
-            return Rc::new(HashSet::new());
+            return Rc::new(HashSet::default());
         }
         if let Some(cached) = self.droppable_cache.borrow().get(&cur_scope.0) {
             return cached.clone();
@@ -959,7 +959,7 @@ impl<'a> InterpPass<'a> {
             }
         }
         let locals: HashSet<usize> = if excluded {
-            HashSet::new()
+            HashSet::default()
         } else {
             (first_temp..n_locals).filter(|l| !borrowed[*l]).collect()
         };
@@ -1138,7 +1138,7 @@ impl<'a> InterpPass<'a> {
             if let Some(value) = ctxt.cstore.cmap.get_mut(key)
                 && let MapValue::Store(store, _) = &mut **value
             {
-                let widened_locals: std::collections::HashSet<_> = widened
+                let widened_locals: crate::det::HashSet<_> = widened
                     .iter()
                     .filter_map(|(k, _)| match k {
                         MapKey::Var(p) => Some(p.local),
@@ -1278,7 +1278,7 @@ impl<'a> InterpPass<'a> {
         let mut widen_rounds = 0u32;
         let mut loop_done = false;
         // Per written key: its fingerprint and value after the previous walk.
-        let mut prev_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::new();
+        let mut prev_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::default();
         let mut recording = LoopWritesGuard(false);
         let _widened_scope = rewalk_from.is_some().then(|| {
             crate::constraints::loop_widened_begin();
@@ -1296,7 +1296,7 @@ impl<'a> InterpPass<'a> {
                 {
                     recording.0 = false;
                     let written = crate::constraints::loop_writes_end();
-                    let mut this_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::new();
+                    let mut this_walk: HashMap<MapKey, (u64, Box<MapValue>)> = HashMap::default();
                     let mut changed: Vec<MapKey> = Vec::new();
                     for key in written {
                         let Some(value) = ctxt.cstore.cmap.get(&key) else { continue };
@@ -1479,7 +1479,7 @@ impl<'a> InterpPass<'a> {
                     && let Some(v) = ctxt.cstore.cmap.get(&MapKey::ScopeId(base_scope_id(cur_scope)))
                     && let MapValue::Store(inner, _) = &**v
                 {
-                    let mut memo = HashMap::new();
+                    let mut memo: HashMap<_, _> = HashMap::default();
                     let mut hist: Vec<(String, usize)> = inner
                         .cmap
                         .iter()
@@ -3292,7 +3292,7 @@ impl<'a> InterpPass<'a> {
         // Replay logs (write_log) kept by the memos: entries with one, logged
         // values, and the distinct ones (by pointer) with their node count.
         let (wl_entries, wl_values, wl_distinct, wl_nodes) = {
-            let mut seen: HashSet<*const crate::constraints::NodeSet> = HashSet::new();
+            let mut seen: HashSet<*const crate::constraints::NodeSet> = HashSet::default();
             let (mut entries, mut values, mut nodes) = (0usize, 0usize, 0usize);
             let em = self.exact_memo.borrow();
             let vm = self.virtual_call_memo.borrow();
@@ -3352,7 +3352,7 @@ impl<'a> InterpPass<'a> {
         // The functions whose exact_memo keys are largest (entries, key
         // nodes): memo keys are the calls' argument values.
         let memo_top = {
-            let mut by: HashMap<String, (usize, usize)> = HashMap::new();
+            let mut by: HashMap<String, (usize, usize)> = HashMap::default();
             for (k, a) in self.exact_memo.borrow().keys() {
                 let e = by.entry(k.0.name()).or_default();
                 e.0 += 1;
@@ -3368,7 +3368,7 @@ impl<'a> InterpPass<'a> {
         };
         // The functions whose memoized results are largest (entries, nodes).
         let memo_val_top = {
-            let mut by: HashMap<String, (usize, usize)> = HashMap::new();
+            let mut by: HashMap<String, (usize, usize)> = HashMap::default();
             for ((k, _), (c, _, _)) in self.exact_memo.borrow().iter() {
                 let e = by.entry(k.0.name()).or_default();
                 e.0 += 1;
@@ -3385,7 +3385,7 @@ impl<'a> InterpPass<'a> {
         // The analysis state by function (scopes' stores, summed per
         // instance) and its largest variables.
         let (store_top, var_top) = {
-            let mut by: HashMap<String, (usize, usize)> = HashMap::new();
+            let mut by: HashMap<String, (usize, usize)> = HashMap::default();
             let mut vars: Vec<(usize, String)> = Vec::new();
             for (k, v) in ctxt.cstore.cmap.iter() {
                 let (MapKey::ScopeId(scope), MapValue::Store(inner, _)) = (k, &**v) else { continue };
@@ -4558,7 +4558,7 @@ impl<'a> InterpPass<'a> {
             crate::assumptions::record_call(crate::assumptions::Reason::MegamorphicCut, fndef);
             // Each cut site once, so a run that doesn't finish (no stats)
             // still shows which sites were cut.
-            thread_local!(static CUT: RefCell<HashSet<(DefId, usize)>> = RefCell::new(HashSet::new()));
+            thread_local!(static CUT: RefCell<HashSet<(DefId, usize)>> = RefCell::new(HashSet::default()));
             if CUT.with(|c| c.borrow_mut().insert((caller_scope.0.def.def_id(), bb))) {
                 warn!(
                     "[verifopt megamorphic cut] {} bb{} -> {} ({} candidates)",
@@ -4689,7 +4689,7 @@ impl<'a> InterpPass<'a> {
         let caller_did = caller_scope.0.def.def_id();
 
         let mut by_site: HashMap<(DefId, usize, usize), (DefId, Option<GenericArgs>)> =
-            HashMap::new();
+            HashMap::default();
 
         for c in cs.inner.iter() {
             let c = c.clone();
@@ -4834,7 +4834,7 @@ impl<'a> InterpPass<'a> {
         &self,
         instances: &[Instance],
     ) -> HashMap<(DefId, usize, GenericArgs), (Span, Vec<(DefId, Option<GenericArgs>)>)> {
-        let mut out = HashMap::new();
+        let mut out: HashMap<_, _> = HashMap::default();
         for instance in instances {
             let Ok(Some(body)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| instance.body())) else {
                 continue;
@@ -5078,7 +5078,7 @@ impl<'a> InterpPass<'a> {
         }
         let mut found = Vec::new();
         let mut budget = MAX_NODES;
-        let mut seen = HashSet::new();
+        let mut seen: HashSet<_> = HashSet::default();
         let complete = values.iter().all(|v| walk_all(v, &mut found, &mut budget, &mut seen));
         if !complete {
             *self.escaped_overflow.borrow_mut() = true;

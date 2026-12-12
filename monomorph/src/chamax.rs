@@ -21,7 +21,7 @@ extern crate rustc_middle;
 extern crate rustc_span;
 extern crate rustc_verifopt;
 
-use std::collections::{HashMap, HashSet};
+use crate::det::{HashMap, HashSet};
 
 use rustc_middle::ty::TyCtxt;
 use rustc_public::ty::{GenericArgs, Span};
@@ -129,7 +129,7 @@ fn max_listed_instances() -> usize {
 fn program_crates(tcx: TyCtxt<'_>) -> HashMap<u64, (String, bool)> {
     let sysroots: Vec<std::path::PathBuf> =
         tcx.sess.opts.sysroot.all_paths().map(|p| p.to_path_buf()).collect();
-    let mut program: HashMap<u64, (String, bool)> = HashMap::new();
+    let mut program: HashMap<u64, (String, bool)> = HashMap::default();
     program.insert(
         tcx.stable_crate_id(LOCAL_CRATE).as_u64(),
         (tcx.crate_name(LOCAL_CRATE).to_string(), false),
@@ -167,8 +167,8 @@ pub fn compiled_instance_set(
 ) -> Option<HashSet<InstanceHash>> {
     let program = program_crates(tcx);
     let local = tcx.stable_crate_id(LOCAL_CRATE).as_u64();
-    let mut set: HashSet<InstanceHash> = HashSet::new();
-    let mut covered: HashSet<u64> = HashSet::new();
+    let mut set: HashSet<InstanceHash> = HashSet::default();
+    let mut covered: HashSet<u64> = HashSet::default();
     for entry in std::fs::read_dir(rustc_verifopt::manifest_dir()).ok()?.flatten() {
         let Ok(json) = std::fs::read_to_string(entry.path()) else { continue };
         let Ok(manifest) = rustc_verifopt::InstanceManifest::from_json(&json) else { continue };
@@ -219,14 +219,14 @@ pub fn compute<'tcx>(
     let program = program_crates(tcx);
 
     // Union of this program's manifests: function -> its compiled instances' args.
-    let mut instances: HashMap<DefPathHash, HashSet<Option<Vec<DefPathHash>>>> = HashMap::new();
-    let mut covered: HashSet<u64> = HashSet::new();
+    let mut instances: HashMap<DefPathHash, HashSet<Option<Vec<DefPathHash>>>> = HashMap::default();
+    let mut covered: HashSet<u64> = HashSet::default();
     // Shapes of the manifests' sentinel hashes (first one wins; a hash's shape
     // is the same wherever it was recorded).
-    let mut shapes: HashMap<DefPathHash, rustc_verifopt::ArgShape> = HashMap::new();
+    let mut shapes: HashMap<DefPathHash, rustc_verifopt::ArgShape> = HashMap::default();
     // Every instance that sits in some vtable's slots, and whether any
     // manifest lists vtables at all.
-    let mut in_vtable: HashSet<(DefPathHash, Option<Vec<DefPathHash>>)> = HashSet::new();
+    let mut in_vtable: HashSet<(DefPathHash, Option<Vec<DefPathHash>>)> = HashSet::default();
     let mut have_vtables = false;
     if let Ok(entries) = std::fs::read_dir(rustc_verifopt::manifest_dir()) {
         for entry in entries.flatten() {
@@ -258,7 +258,7 @@ pub fn compute<'tcx>(
         .collect();
     missing_other.sort();
 
-    let mut out = HashMap::new();
+    let mut out: HashMap<_, _> = HashMap::default();
     for (key, (_, candidates)) in cha {
         let mut per_candidate = Vec::new();
         let mut listed: Vec<(DefPathHash, Option<Vec<DefPathHash>>)> = Vec::new();
@@ -476,7 +476,7 @@ pub fn compiled_instances<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mon
 /// args, or a function this crate can't name) is dropped - its sites then go
 /// unlisted, as before the manifests listed them.
 fn manifest_dispatchers<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mono::Instance> {
-    let mut program: HashSet<u64> = HashSet::new();
+    let mut program: HashSet<u64> = HashSet::default();
     program.insert(tcx.stable_crate_id(LOCAL_CRATE).as_u64());
     // Crates used only for their macros (proc-macro and other host crates,
     // whose manifests land in the same directory) aren't part of the
@@ -487,7 +487,7 @@ fn manifest_dispatchers<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<rustc_public::mir::mono:
             program.insert(tcx.stable_crate_id(cnum).as_u64());
         }
     }
-    let mut seen: HashSet<rustc_middle::ty::Instance<'tcx>> = HashSet::new();
+    let mut seen: HashSet<rustc_middle::ty::Instance<'tcx>> = HashSet::default();
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(rustc_verifopt::manifest_dir()) else { return out };
     for entry in entries.flatten() {

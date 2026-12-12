@@ -28,7 +28,8 @@
 //! only a port with more than MAX_VALUES distinct values is merged.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use crate::det::HashMap;
 
 use std::rc::Rc;
 

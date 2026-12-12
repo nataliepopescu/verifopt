@@ -24,6 +24,8 @@ Dec 8: several results dirs (each program's data from the last dir that has it: 
 twovariant / visitor perf_dec7_tv, sqlparser / lsmtree perf_dec7); a 4th profile (+ VFE patched,
 lto_vfe; ripgrep's none: not timed); an oracle rung; the rewrite-back cases sqlparser / lsmtree,
 whose baseline is the hand-written version (generic / enum, row "baseline", fat LTO) at every K.
+Dec 9: ripgrep from perf_dec8_rg (4 profiles, oracle, 19 workloads incl. Linux 6.6, K = 11 rows ->
+c11 keys, ripgrep only).
 Usage: python3 slides_perf.py OUT.typ RESULTS_DIR..."""
 import csv, glob, json, math, os, sys, zlib
 import numpy as np
@@ -57,8 +59,10 @@ PROGS = [
     ("twovariant", ["mono_direct", "alt_direct", "rand_direct", "mono_wrap", "alt_wrap", "rand_wrap"]),
     ("visitor", ["mono_direct", "dynanimal_direct", "dynvisitor_direct", "both_alt_direct", "both_rand_direct",
                  "mono_wrap", "dynanimal_wrap", "dynvisitor_wrap", "both_alt_wrap", "both_rand_wrap"]),
+    # the Rust tree's 12 searches, then Linux 6.6's 7 (Dec 8: all -j1, pinned)
     ("ripgrep", ["ident", "camel", "alt_ci", "words", "context", "replace", "json1", "invert", "unicode",
-                 "regex", "icount", "files"]),
+                 "regex", "icount", "files",
+                 "lx_ident", "lx_struct", "lx_alt_ci", "lx_words", "lx_regex", "lx_icount", "lx_files"]),
     # the rewrite-back cases (baseline: the hand-written version, REWRITE_BACK)
     ("sqlparser", ["count_idents", "relations", "rewrite", "mixed", "parse_visit"]),
     ("lsmtree", ["get_hit", "get_miss"]),
@@ -68,7 +72,9 @@ REWRITE_BACK = {"sqlparser", "lsmtree"}
 CFGS = ["lto", "lto_elim", "lto_vfe", "lto_vfe_elim"]
 RUNGS = [("rung3", "[*CI*]"), ("rta", "[RTA]"), ("ander", "[rupta\\ Andersen]"), ("cs1", "[rupta call-\\ site, k=1]"), ("verifopt", "[FSA]"),
          ("oracle", "[oracle]")]
-KS = [("k1", None), ("c2", 2), ("c3", 3), ("c4", 4)]
+KS = [("k1", None), ("c2", 2), ("c3", 3), ("c4", 4), ("c11", 11)]
+# K = 11: ripgrep only (its regex strategy sites: 11 compiled instances)
+K_PROGS = {"c11": {"ripgrep"}}
 def rowname(rung, k):
     if rung == "plain": return "plain" if k is None else "plain_canon"
     return f"{rung}_k1" if k is None else f"{rung}_k{k}_canon"
@@ -123,6 +129,8 @@ for prog, wls in PROGS:
     L.append(f"  {prog}: (")
     L.append(f"    workloads: {len(wls)},")
     for key, k in KS:
+        if key in K_PROGS and prog not in K_PROGS[key]:
+            continue
         summ = [("plain", "[plain]")] + RUNGS
         L.append(f"    {key}: (")
         for rung, lab in summ:
@@ -133,7 +141,7 @@ for prog, wls in PROGS:
         for rung, lab in summ:
             L.append(f"      ({', '.join(fmt_ci(ci(prog, c, rowname(rung, k), wls, k)) for c in CFGS)}),")
         L.append("    ),")
-        for pkey, pk in KS[:[kk for kk, _ in KS].index(key)]:
+        for pkey, pk in [(kk, kv) for kk, kv in KS[:[kk for kk, _ in KS].index(key)] if kk not in K_PROGS or prog in K_PROGS[kk]]:
             L.append(f"    {key}-vs-{pkey}-sig: (")
             for rung, lab in summ:
                 sig = [diff_sig(prog, c, rung, wls, k, pk) for c in CFGS]

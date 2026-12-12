@@ -34,6 +34,7 @@ BENCHES = [
     ("visitor", "visitor", (f"{BE}/visitor-ex",), [f"{OV}/visitor-use/{XD}"]),
     ("sqlparser", "sqlparser (dyn Visitor)", (f"{E}/sqlparser-dyn", f"{E}/sqlparser-bench"), [f"{B}/projsize/sqlparser-dyn/{XD}"]),
     ("lsmtree", "lsm-tree (dyn filter)", (f"{E}/lsmtree-filter-dyn", f"{E}/lsmtree-bench"), [f"{B}/projsize/lsmtree-filter-dyn/{XD}"]),
+    ("ripgrep", "ripgrep", f"{E}/ripgrep", [f"{B}/projsize/ripgrep/{XD}"]),
 ]
 # std's dependencies under build-std: twovariant's third-party crates (see above)
 STD_DEPS_FROM = "twovariant"

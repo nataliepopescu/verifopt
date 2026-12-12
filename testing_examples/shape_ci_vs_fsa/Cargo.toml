@@ -1,0 +1,10 @@
+[package]
+name = "shape_ci_vs_fsa"
+version = "0.1.0"
+edition = "2024"
+
+# Dec 11: the slides' shape/area example where compiled instances (CI) and the flow-sensitive
+# analysis (FSA) differ ("two new analyses" slide). Two programs:
+#   slide_const: the slide's current code (`input = 3`, `if input == 1 { &r } else { &c }`)
+#   paths:       Square is compiled and becomes a `dyn Shape`, but only on a path that never
+#                reaches `total`

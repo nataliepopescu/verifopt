@@ -1,0 +1,102 @@
+=== hyperfine
+VERSION hyperfine 1.20.0
+[hyperfine] status: 1 0 2 0 3 0 4 0 5 0 6 0 
+=== sq
+VERSION sq 1.3.1
+[sq] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== asciinema
+VERSION asciinema 3.1.0
+[asciinema] status: 2 0 3 0 4 0 5 2 6 2 8 0 
+=== binwalk
+VERSION binwalk 3.1.0
+[binwalk] status: 1 0 2 0 3 2 4 2 5 2 6 2 
+=== sk
+VERSION sk 0.20.5
+[sk] status: 1 0 2 0 3 0 4 0 
+=== atuin
+VERSION atuin 18.10.0
+[atuin] status: 1 0 2 0 3 0 4 0 5 0 6 0 
+=== mcfly
+VERSION mcfly 0.9.3
+[mcfly] status: 1 0 3 0 4 0 5 124 6 0 
+=== nu
+VERSION nu 0.108.0
+[nu] status: 1 0 2 0 3 0 4 0 
+=== starship
+VERSION starship 1.24.2
+[starship] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== zoxide
+VERSION zoxide 0.9.9
+[zoxide] status: 1 0 2 0 4 0 5 0 6 0 
+=== mdbook
+VERSION mdbook v0.4.52
+[mdbook] status: 1 0 2 0 3 0 4 124 5 124 
+=== gleam
+VERSION gleam 1.16.0
+[gleam] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== uv
+VERSION uv 0.9.30
+[uv] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== bear
+VERSION bear 3.1.6
+[bear] status: 1 0 2 0 3 0 4 0 5 0 
+=== delta
+VERSION delta 0.18.2
+[delta] status: 1 1 2 1 3 1 4 1 5 1 6 0 7 0 
+=== pixi
+VERSION pixi 0.59.0
+[pixi] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 
+=== prek
+VERSION prek 0.2.17
+[prek] status: 1 0 2 0 3 0 4 0 5 0 
+=== py-spy
+VERSION py-spy 0.4.0
+[py-spy] status: 1 124 2 0 3 124 4 0 
+=== ruff
+VERSION ruff 0.14.6
+[ruff] status: 1 1 2 1 3 124 4 1 5 1 6 1 7 0 8 0 9 1 10 1 
+=== rustup
+VERSION rustup 1.28.2
+[rustup] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 1 
+=== sccache
+VERSION sccache 0.12.0
+[sccache] status: 1 0 2 0 3 124 4 0 
+=== watchman
+VERSION watchman 2025.10.13.00
+[watchman] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== git-cliff
+VERSION git-cliff 2.10.1
+[git-cliff] status: 1 0 2 0 3 0 4 0 5 0 
+=== jj
+VERSION jj 0.35.0
+[jj] status: 1 2 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== rustscan
+VERSION rustscan 2.3.0
+[rustscan] status: 1 0 2 0 3 0 4 0 6 0 7 0 8 0 
+=== hurl
+VERSION hurl 7.1.0
+[hurl] status: 1 0 2 0 3 0 4 0 5 0 6 0 
+=== xsv
+VERSION xsv 0.13.0 (nixos-24.05)
+[xsv] status: 1 0 2 0 3 0 4 0 5 0 6 0 
+=== bat
+VERSION bat 0.26.1
+[bat] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== eza
+VERSION eza 0.23.4
+[eza] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== fd
+VERSION fd 10.3.0
+[fd] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== lsd
+VERSION lsd 1.2.0
+[lsd] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== rg
+VERSION ripgrep 15.1.0
+[rg] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 
+=== dust
+VERSION Dust 1.2.4
+[dust] status: 1 0 2 0 3 0 4 0 5 0 6 0 7 0 
+=== procs
+VERSION procs 0.14.10
+[procs] status: 1 0 2 0 3 0 4 0 5 0 6 0 

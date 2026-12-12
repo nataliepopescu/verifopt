@@ -1,0 +1,8 @@
+  337  package versions in the scan
+  146  1. packages (newest version)
+  146  2. install an executable
+  134  3. dyn dispatch in own source or dependencies
+  124  4. not a graphical / desktop / game category
+   49  5. a command with a tldr page
+   33  6. drivable from a script
+   33  sampled (seed 20261208, stratified by category, 15 categories)

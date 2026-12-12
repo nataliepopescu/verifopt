@@ -1,0 +1,50 @@
+package	category	version	commands	tldr_examples	own_rust_loc	own_dyn_hits	dep_dyn_hits	dep_crates_using_dyn	tldr_description	not_drivable	sampled
+app-benchmarks/hyperfine	app-benchmarks	1.20.0	hyperfine	6	6305	5	888	62	A benchmarking tool.		yes
+app-crypt/sequoia-sq	app-crypt	1.3.1	sq	8	61886	157	0	0	A modern OpenPGP command-line tool.		yes
+app-misc/asciinema	app-misc	3.2.0	asciinema	8	8340	31	2333	100	Record and replay terminal sessions, and optionally share them on <https://asciinema.org>.		yes
+app-misc/binwalk	app-misc	3.1.0	binwalk	6	17549	0	503	47	Firmware Analysis Tool.		yes
+app-misc/skim	app-misc	4.6.1	sk	4	31391	138	0	0	Fuzzy finder written in Rust.		yes
+app-shells/atuin	app-shells	18.16.1	atuin	6	67315	65	0	0	Store your shell history in a searchable database.		yes
+app-shells/mcfly	app-shells	0.9.3	mcfly	6	5659	2	0	0	A smart command history search and management tool.		yes
+app-shells/nushell	app-shells	0.114.0	nu	4	394662	397	0	0	"Nushell (""a new type of shell"") takes a modern, structured approach to your command-line."		yes
+app-shells/starship	app-shells	1.26.0	starship	8	51170	5	0	0	The minimal, blazing-fast, and infinitely customizable prompt for any shell.		yes
+app-shells/zoxide	app-shells	0.9.9	zoxide	6	2222	0	571	43	Keep track of the most frequently used directories.		yes
+app-text/mdbook	app-text	0.5.4	mdbook	5	16728	28	0	0	Create online books by writing Markdown files.		yes
+dev-lang/gleam	dev-lang	1.14.0	gleam	8	199356	29	2875	154	"The compiler, build tool, package manager, and code formatter for Gleam, ""a friendly language for building type-safe systems that scale!""."		yes
+dev-python/uv	dev-python	0.11.28	uv	8	508504	177	0	0	A fast Python package and project manager.		yes
+dev-util/bear	dev-util	4.1.5	bear	5	32543	24	874	65	A tool to generate compilation databases for `clang` tooling.		yes
+dev-util/git-delta	dev-util	0.19.2	delta	7	29849	31	1528	119	A viewer for Git and diff output.		yes
+dev-util/pixi	dev-util	0.72.2	pixi	7	219869	273	0	0	Developer Workflow and Environment Management for projects.		yes
+dev-util/prek	dev-util	0.4.4	prek	5	72488	9	0	0	Create Git hooks that run before commits.		yes
+dev-util/py-spy	dev-util	0.4.1	py-spy	4	51658	14	641	70	A sampling profiler for Python programs.		yes
+dev-util/ruff	dev-util	0.15.21	ruff	2	707674	2910	0	0	An extremely fast Python linter and code formatter, written in Rust.		yes
+dev-util/rustup	dev-util	1.29.0	rustup	7	39771	44	0	0	Install, manage, and update Rust toolchains.		yes
+dev-util/sccache	dev-util	0.16.0	sccache	4	53301	245	0	0	A fast C/C++/Rust compiler cache.		yes
+dev-vcs/git-cliff	dev-vcs	2.11.0	git-cliff	5	11642	42	0	0	A highly customizable changelog generator.		yes
+dev-vcs/jj	dev-vcs	0.42.0	jj	8	252701	735	0	0	Jujutsu, a version control system.		yes
+net-analyzer/rustscan	net-analyzer	2.4.1	rustscan	8	3321	0	1832	104	Modern Port Scanner written in Rust.		yes
+net-misc/hurl	net-misc	7.0.0	hurl	6	60403	1	497	58	Run and test HTTP requests defined in a simple plain text format.		yes
+sci-calculators/xsv	sci-calculators	0.13.0	xsv	6	6791	0	118	10	A CSV toolkit written in Rust.		yes
+sys-apps/bat	sys-apps	0.26.1	bat	8	15468	22	920	81	Print and concatenate files.		yes
+sys-apps/eza	sys-apps	0.23.4	eza	8	17669	7	1009	75	Modern, maintained replacement for `ls`, built on `exa`.		yes
+sys-apps/fd	sys-apps	10.4.2	fd	8	7780	0	680	50	Find entries in the filesystem.		yes
+sys-apps/lsd	sys-apps	1.2.0	lsd	8	14031	0	740	64	List directory contents.		yes
+sys-apps/ripgrep	sys-apps	15.1.0	rg	8	52292	28	277	22	Ripgrep, a recursive line-oriented search tool.		yes
+sys-block/dust	sys-block	1.2.3	dust	7	3989	2	488	44	Give an instant overview of which directories are using disk space.		yes
+sys-process/procs	sys-process	0.14.9	procs	6	12988	9	1614	118	Display information about the active processes.		yes
+app-editors/helix	app-editors	25.07.1	helix hx	9	119132	75	0	0	This command is an alias of `hx`.	interactive editor	
+app-misc/anki	app-misc	25.09.2	anki	4	77157	35	0	0	Powerful, intelligent flashcard program.	GUI program, Python / Qt front end	
+app-misc/broot	app-misc	1.56.2	broot	7	35186	28	0	0	Navigate directory trees interactively.	interactive TUI	
+app-misc/jf	app-misc	1.0.0	jf	3	1771	0	318	33	Interact with JFrog products like Artifactory, Xray, Distribution, Pipelines, and Mission Control.	needs a JFrog account / server	
+app-misc/presenterm	app-misc	0.15.1	presenterm	6	23005	25	603	57	A terminal-based slideshow tool that renders markdown presentations.	interactive TUI	
+app-misc/zellij	app-misc	0.44.3	zellij	5	275652	376	0	0	Terminal multiplexer with batteries included.	terminal multiplexer (interactive)	
+dev-util/fj-cli	dev-util	0.5.0	fj	8	12064	4	0	0	Interact with Forgejo instances from the terminal.	needs a Forgejo instance	
+dev-util/watchman	dev-util	2025.04.14.00	watchman	8	7889	12	908	72	A service that watches files, and triggers actions when changes occur.	the watchman command is the C++ daemon / client: almost no Rust dispatch (Dec 10)	
+dev-vcs/gitui	dev-vcs	0.28.1	gitui	8	49119	15	0	0	A lightweight keyboard-only TUI for Git.	interactive TUI	
+dev-vcs/mercurial	dev-vcs	7.2.3	hg	8	65114	76	1211	90	Mercurial - a distributed source control management system.	mostly Python (Rust: rhg / extensions)	
+media-sound/ncspot	media-sound	1.3.4	ncspot	5	13569	65	0	0	Cross-platform TUI Spotify client.	needs a Spotify Premium account	
+net-analyzer/bandwhich	net-analyzer	0.23.1	bandwhich	5	5168	72	1226	103	Display the current network utilization by process, connection, or remote IP/hostname.	needs root (packet capture); left out for now	
+net-analyzer/trippy	net-analyzer	0.13.0	trip	6	31106	1	1665	122	A network diagnostic tool.	needs root (raw sockets); left out for now	
+net-wireless/bluetui	net-wireless	0.8.1	bluetui	2	3890	0	1401	89	Manage Bluetooth devices with a terminal UI.	needs Bluetooth hardware	
+sys-apps/amdgpu_top	sys-apps	0.11.5	amdgpu_top	6	13894	1	0	0	Tool to display AMD GPU utilization and hardware metrics using the AMDGPU driver.	needs an AMD GPU	
+sys-process/bottom	sys-process	0.12.3	btm	5	32855	4	1309	106	Display system information about the CPU, memory, disks, network, and processes.	interactive TUI	
